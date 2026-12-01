@@ -1,0 +1,4 @@
+Acme Cloud (fictional) is hiring a Python Developer.
+
+You will automate internal reporting, write small Python tools and ship a demo game for our
+yearly open day. We value scripting skills and a taste for tidy side projects.

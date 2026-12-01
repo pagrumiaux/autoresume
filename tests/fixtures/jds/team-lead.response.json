@@ -1,0 +1,5 @@
+{
+  "id": "team-lead",
+  "extends": "developer",
+  "skills_order": ["teamwork", "python"]
+}

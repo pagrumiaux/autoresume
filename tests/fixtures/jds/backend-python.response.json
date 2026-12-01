@@ -1,0 +1,5 @@
+{
+  "id": "backend-python",
+  "extends": "developer",
+  "bullets": {"add": ["toy-bullet"], "remove": ["acme-team"]}
+}
