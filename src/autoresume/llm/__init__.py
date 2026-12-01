@@ -1,15 +1,5 @@
-"""LLM plumbing (stub for P1.S2 tests; to be implemented)."""
+"""LLM plumbing: OpenRouter client, call log and a fake for tests."""
 
+from autoresume.llm.client import FakeLLMClient, LLMClient, LLMResult
 
-class LLMClient:
-    """Stub."""
-
-    def __init__(self, *args: object, **kwargs: object) -> None:
-        raise NotImplementedError
-
-
-class FakeLLMClient:
-    """Stub."""
-
-    def __init__(self, *args: object, **kwargs: object) -> None:
-        raise NotImplementedError
+__all__ = ["FakeLLMClient", "LLMClient", "LLMResult"]
