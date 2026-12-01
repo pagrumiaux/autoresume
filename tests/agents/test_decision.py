@@ -1,10 +1,9 @@
-"""Tests for the tailoring decision model (P1.S5, to be made green by P1.S6).
+"""Tests for the tailoring decision model.
 
 Contract: `TailoringDecision.model_validate(data, context={"bank": bank, "archetypes": archetypes})`
 raises a pydantic `ValidationError` naming the offending id when the decision references an id
 missing from the bank, names a missing base, or drifts more than `MAX_BULLET_SWAPS` bullets from
-the base. A valid decision exposes `resolved(archetypes)`. See
-docs/decisions/2026-12-01-tailoring-decision.md.
+the base. A valid decision exposes `resolved(archetypes)`.
 """
 
 from pathlib import Path

@@ -1,7 +1,6 @@
 """The tailoring decision: what the model returns for one job description.
 
-Shape chosen in P1.S4 (docs/decisions/2026-12-01-tailoring-decision.md): a variant
-`Archetype` whose `extends` names a base archetype, with `ListDelta` for the lists.
+A variant `Archetype` whose `extends` names a base archetype, with `ListDelta` for the lists.
 """
 
 from autoresume.bank.schema import Archetype
@@ -13,7 +12,7 @@ MAX_BULLET_SWAPS = 5
 class TailoringDecision(Archetype):
     """A variant archetype proposed by the model, checked against the bank.
 
-    TODO(PA): implement in P1.S6. Expected behaviour, validated with
+    TODO(PA): implement. Expected behaviour, validated with
     `TailoringDecision.model_validate(data, context={"bank": bank, "archetypes": archetypes})`
     where `bank` is a `Bank` and `archetypes` the dict returned by `load_bank`:
 

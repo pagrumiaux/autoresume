@@ -1,1 +1,1 @@
-"""Agents (user-owned core: see AGENTS.md, Ownership)."""
+"""Agents that tailor a resume to a job description."""
