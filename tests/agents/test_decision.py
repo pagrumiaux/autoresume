@@ -16,7 +16,7 @@ from autoresume.agents.decision import MAX_BULLET_SWAPS, TailoringDecision
 from autoresume.bank import Archetype, Bank, load_bank
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "bank"
-ALL_IDS = [f"b{i}" for i in range(12)]
+ALL_IDS = [f"b{i}" for i in range(16)]
 BASE_IDS = ALL_IDS[:8]
 
 
@@ -25,7 +25,7 @@ def _bullet(id_: str) -> dict[str, Any]:
 
 
 def _big_bank() -> Bank:
-    """A bank with 12 bullets (b0..b11), one skill and one project, to exceed the drift cap."""
+    """A bank with 16 bullets (b0..b15), one skill and one project, to exceed the drift cap."""
     return Bank.model_validate(
         {
             "skills": [
@@ -114,6 +114,7 @@ def test_more_swaps_than_the_cap_is_rejected() -> None:
     """Replacing more bullets than MAX_BULLET_SWAPS raises."""
     n = MAX_BULLET_SWAPS + 1
     swaps = {"add": ALL_IDS[8 : 8 + n], "remove": BASE_IDS[:n]}
+    assert len(swaps["add"]) == n
     with pytest.raises(ValidationError):
         _validate({"bullets": swaps})
 
@@ -129,6 +130,7 @@ def test_too_many_additions_for_one_page_is_rejected() -> None:
 def test_swaps_at_the_cap_are_accepted() -> None:
     """Exactly MAX_BULLET_SWAPS swaps is accepted and resolved."""
     swaps = {"add": ALL_IDS[8 : 8 + MAX_BULLET_SWAPS], "remove": BASE_IDS[:MAX_BULLET_SWAPS]}
+    assert len(swaps["add"]) == MAX_BULLET_SWAPS
     decision = _validate({"bullets": swaps})
     resolved = decision.resolved({"base": _base()})
     assert set(resolved.bullets or []) == set(BASE_IDS[MAX_BULLET_SWAPS:]) | set(swaps["add"])
