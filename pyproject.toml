@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Tailor a resume to a job description from a verified experience bank."
 requires-python = ">=3.12"
 dependencies = [
+    "openai>=3.61.0",
     "pydantic>=2",
     "pypdf",
     "pyyaml",
@@ -16,6 +17,7 @@ autoresume = "autoresume.cli:app"
 
 [dependency-groups]
 dev = [
+    "httpx2",
     "pre-commit",
     "pytest",
     "ruff",
