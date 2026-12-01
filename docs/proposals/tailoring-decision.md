@@ -20,8 +20,9 @@ a forecasting-flavoured data role. The archetype's bullets are `nordwind-pipelin
 
 - **Drift** = number of bullets that differ from the resolved base archetype: each id in
   the final list that is not in the base counts 1, and a removal paired with an addition is
-  one swap. Pure reordering is not drift. Suggested cap: `MAX_BULLET_SWAPS = 3`, a constant
-  in config and not part of the model's JSON, so the model cannot raise its own budget.
+  one swap. Pure reordering is not drift. Suggested cap: `MAX_BULLET_SWAPS = 5`, a starting
+  value to tune with evals. It is a constant in config and not part of the model's JSON, so
+  the model cannot raise its own budget.
 - **Validation order** (same for all options): 1) parse with Pydantic (`extra="forbid"`
   rejects invented keys); 2) check ids against the bank; 3) check the drift budget;
   4) on failure, return the error text to the model for a retry (the retry count is left to
@@ -50,14 +51,24 @@ signals:
 ```
 
 - **Render**: after inheritance resolution the result is a normal `Archetype`, so `render`
-  runs unchanged.
+  runs unchanged. This needs a **public resolver** for one variant archetype: `_merge` and
+  `_resolve_inheritance` are private to `loader.py` and work on files, so the implementation
+  must expose a function that takes an in-memory variant and the loaded archetypes and
+  returns the resolved `Archetype`.
+- **Extends check**: the validator must check that `extends` names an existing archetype
+  (and is not `None`: a root archetype from the model is rejected), before resolving.
 - **Unknown id**: `Bank.check_archetype` on the model's output catches ids in `add`,
   `skills_order` and `projects`. For `remove`, the validator checks membership in the
   resolved base bullets and raises the same kind of error, naming the id, which is fed back
   to the model. After resolution, run `check_archetype` once more on the resolved result.
-- **Drift budget**: read straight from the delta: `len(add) <= MAX` and
-  `len(remove) <= MAX`. If the model returns a plain list for `bullets` instead of a delta,
-  the validator diffs it against the base, so the cap holds in both forms. A different
+- **Drift budget**: computed as a diff of the resolved bullet list against the base list,
+  not from `len(add)` or `len(remove)` (an `add` of an id already in the base would inflate
+  the count). With `added = set(resolved) - set(base)` and `removed = set(base) - set(resolved)`,
+  drift = `max(len(added), len(removed))` (a swap counts 1), and the rule is
+  `drift <= MAX_BULLET_SWAPS`. This works for a delta and for a plain list alike. Case "3
+  adds, 0 removes" (a longer resume): drift is 3, within the cap, so it passes the drift
+  check. Recommended rule: also require `len(resolved) <= len(base) + 2`, because the resume
+  is one page; a stricter alternative is to require `len(added) <= len(removed)`. A different
   `projects` set counts as drift too (cap 1).
 - **Pros**: reuses existing models, loader and `render`; the decision can be saved as an
   archetype file and diffed in git; the delta is the drift, so it is easy to read.
@@ -146,7 +157,7 @@ Start with **Option A**, and add the reasons of Option C later only if the user 
 in feedback.
 
 - A is the smallest step: the output already is an `Archetype`, `render` and the loader work
-  unchanged, and the delta is the drift, so the cap is two comparisons.
+  unchanged, and the drift is a set diff against the base, so the cap is one comparison.
 - Trade-offs accepted: no reasons from the model for now (the user judges by the diff and
   the rendered resume), and the prompt must say that `bullets` is a delta `{add, remove}`,
   never a plain list, to avoid shape errors. If bullet order matters for render quality,
