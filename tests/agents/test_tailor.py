@@ -22,6 +22,14 @@ NAMES = ["backend-python", "team-lead", "junior-games"]
 GHOST = json.dumps({"id": "bad", "extends": "developer", "bullets": {"add": ["ghost-bullet"]}})
 
 
+# Text only a pydantic ValidationError message contains (never the model's own reply).
+ERROR_MARKER = "validation error"
+
+
+def _ghost(n: int) -> str:
+    return json.dumps({"id": "bad", "extends": "developer", "bullets": {"add": [f"ghost-{n}"]}})
+
+
 def _jd(name: str) -> str:
     return (JDS / f"{name}.txt").read_text(encoding="utf-8")
 
@@ -69,8 +77,12 @@ def test_invalid_response_is_retried_with_the_error_sent_back() -> None:
     decision = _run(client)
     assert decision.id == "backend-python"
     assert len(client.requests) == 2
-    assert "ghost-bullet" not in _text(client.requests[0])
-    assert "ghost-bullet" in _text(client.requests[1])
+    first, second = client.requests
+    assert ERROR_MARKER not in _text(first)
+    assert second["messages"][: len(first["messages"])] == first["messages"]
+    assert second["messages"][-1]["role"] == "user"
+    assert ERROR_MARKER in second["messages"][-1]["content"]
+    assert "ghost-bullet" in second["messages"][-1]["content"]
 
 
 @pytest.mark.xfail(strict=True)
@@ -84,7 +96,7 @@ def test_malformed_json_is_retried() -> None:
 @pytest.mark.xfail(strict=True)
 def test_gives_up_after_two_failed_retries() -> None:
     """Three invalid replies raise TailoringError naming the last error, after exactly 3 calls."""
-    client = FakeLLMClient([GHOST] * (MAX_RETRIES + 1))
-    with pytest.raises(TailoringError, match="ghost-bullet"):
+    client = FakeLLMClient([_ghost(n) for n in range(1, MAX_RETRIES + 2)])
+    with pytest.raises(TailoringError, match=f"ghost-{MAX_RETRIES + 1}"):
         _run(client)
     assert len(client.requests) == MAX_RETRIES + 1
