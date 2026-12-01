@@ -15,6 +15,7 @@ import httpx2 as httpx
 import pytest
 
 from autoresume.llm import FakeLLMClient, LLMClient
+from autoresume.llm.client import LLMError
 
 MESSAGES = [{"role": "user", "content": "SECRET-PROMPT-TEXT"}]
 REPLY = "SECRET-REPLY-TEXT"
@@ -149,3 +150,57 @@ def test_fake_client_returns_queued_responses_and_records_requests() -> None:
     assert fake.requests[1]["model"] == "m2"
     assert fake.requests[1]["step"] == "b"
     assert fake.requests[1]["json_schema"] == {"type": "object"}
+
+
+def _static_transport(body: dict, status: int = 200) -> httpx.MockTransport:
+    return httpx.MockTransport(lambda request: httpx.Response(status, json=body))
+
+
+def _lines(tmp_path: Path) -> list[dict]:
+    return [json.loads(x) for x in (tmp_path / "llm.jsonl").read_text().splitlines()]
+
+
+def test_failed_call_is_logged_with_error_marker_and_reraised(tmp_path: Path) -> None:
+    client = LLMClient(
+        http_client=httpx.Client(transport=_static_transport({"error": "boom"}, 400)),
+        log_path=tmp_path / "llm.jsonl",
+    )
+    with pytest.raises(Exception):  # noqa: B017
+        client.complete(MESSAGES, model="m", step="select")
+    (entry,) = _lines(tmp_path)
+    assert (entry["provider"], entry["model"], entry["step"]) == ("openrouter", "m", "select")
+    assert entry["latency"] >= 0
+    assert entry["error"]
+    assert "SECRET-PROMPT-TEXT" not in (tmp_path / "llm.jsonl").read_text()
+
+
+def test_response_without_choices_raises_clear_error(tmp_path: Path) -> None:
+    body = {"id": "g", "object": "chat.completion", "created": 0, "model": "m", "choices": []}
+    client = LLMClient(
+        http_client=httpx.Client(transport=_static_transport(body)),
+        log_path=tmp_path / "llm.jsonl",
+    )
+    with pytest.raises(LLMError, match="no choices"):
+        client.complete(MESSAGES, model="m", step="s")
+    assert _lines(tmp_path)[0]["error"] == "LLMError"
+
+
+def test_response_without_usage_gives_none_tokens(tmp_path: Path) -> None:
+    message = {"role": "assistant", "content": "x"}
+    body = {
+        "id": "g",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "m",
+        "choices": [{"index": 0, "finish_reason": "stop", "message": message}],
+    }
+    client = LLMClient(
+        http_client=httpx.Client(transport=_static_transport(body)),
+        log_path=tmp_path / "llm.jsonl",
+    )
+    result = client.complete(MESSAGES, model="m", step="s")
+    assert (result.input_tokens, result.output_tokens, result.cost_usd) == (None, None, None)
+    entry = _lines(tmp_path)[0]
+    assert entry["input_tokens"] is None
+    assert entry["output_tokens"] is None
+    assert entry["cost"] is None

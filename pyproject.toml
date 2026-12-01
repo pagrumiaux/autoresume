@@ -17,6 +17,7 @@ autoresume = "autoresume.cli:app"
 
 [dependency-groups]
 dev = [
+    "httpx2",
     "pre-commit",
     "pytest",
     "ruff",
