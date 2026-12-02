@@ -1,0 +1,6 @@
+{
+  "id": "junior-games",
+  "extends": "developer",
+  "bullets": {"add": ["toy-bullet"]},
+  "projects": ["toy-project"]
+}
