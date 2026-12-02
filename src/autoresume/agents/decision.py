@@ -50,7 +50,7 @@ class TailoringDecision(Archetype):
         if non_existing:
             raise ValueError(f"remove delta references unknown ids: {non_existing!r}")
 
-    def _check_drift(self, archetypes) -> None:
+    def _check_drift(self, archetypes: dict[str, Archetype]) -> None:
         """Drift = max(len(added), len(removed)) of the resolved bullet list against the base's.
 
         It must be <= MAX_BULLET_SWAPS, and the resolved list must stay within len(base) + 2 bullets
@@ -71,7 +71,7 @@ class TailoringDecision(Archetype):
         if drift > MAX_BULLET_SWAPS:
             raise ValueError(
                 f"drift {drift} exceeds MAX_BULLET_SWAPS {MAX_BULLET_SWAPS}: "
-                f"added {added}, removed {removed}"
+                f"added {sorted(added)}, removed {sorted(removed)}"
             )
 
         # check that the resolved list stays within len(base) + 2 bullets (one page)
