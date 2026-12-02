@@ -112,6 +112,15 @@ def test_more_swaps_than_the_cap_is_rejected() -> None:
         _validate({"bullets": swaps})
 
 
+def test_plain_list_swapping_more_than_the_cap_is_rejected() -> None:
+    """A plain `bullets` list replacing more than MAX_BULLET_SWAPS base bullets raises."""
+    n = MAX_BULLET_SWAPS + 1
+    bullets = BASE_IDS[n:] + ALL_IDS[8 : 8 + n]
+    assert len(bullets) == len(BASE_IDS)
+    with pytest.raises(ValidationError):
+        _validate({"bullets": bullets})
+
+
 def test_too_many_additions_for_one_page_is_rejected() -> None:
     """Adding three bullets without removing any (within the cap) exceeds base + 2 and raises."""
     with pytest.raises(ValidationError):
