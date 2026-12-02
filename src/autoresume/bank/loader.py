@@ -75,7 +75,7 @@ def _resolve_inheritance(
         archetype = archetypes[id_]
         if archetype.extends is not None:
             parent = resolve(archetype.extends, (*visiting, id_))
-            archetype = _merge(archetype, parent)
+            archetype = merge_archetype(archetype, parent)
         resolved[id_] = archetype
         return archetype
 
@@ -90,8 +90,10 @@ def _check_resolved(archetype: Archetype, file: Path) -> None:
             raise BankLoadError(f"{file}: {name} is not resolved after inheritance")
 
 
-def _merge(variant: Archetype, parent: Archetype) -> Archetype:
-    """Fill `variant` from its already-resolved `parent`; `extends` is kept.
+def merge_archetype(variant: Archetype, parent: Archetype) -> Archetype:
+    """Return `variant` with unset fields filled from its already-resolved `parent`.
+
+    Public so other modules can resolve one archetype in memory. `extends` is kept.
 
     A field left unset takes the parent's value, a plain list replaces it, and a ListDelta edits
     the parent's list: `remove` first, then `add` items not already present are appended.

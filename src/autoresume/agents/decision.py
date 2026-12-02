@@ -7,8 +7,8 @@ from typing import Self
 
 from pydantic import ValidationInfo, model_validator
 
-from autoresume.bank.loader import _merge
-from autoresume.bank.schema import Archetype, ListDelta, _referenced_ids
+from autoresume.bank.loader import merge_archetype
+from autoresume.bank.schema import Archetype, ListDelta, referenced_ids
 
 # Starting value, to tune with evals. Lives here (config), never in the model's JSON.
 MAX_BULLET_SWAPS = 5
@@ -42,7 +42,7 @@ class TailoringDecision(Archetype):
         base_archetype = archetypes[self.extends]
         if base_archetype.bullets is None:
             raise ValueError("base archetype has no bullets to remove from")
-        base_bullets = _referenced_ids(base_archetype.bullets)
+        base_bullets = referenced_ids(base_archetype.bullets)
         non_existing = []
         for id_ in self.bullets.remove:
             if id_ not in base_bullets:
@@ -63,8 +63,8 @@ class TailoringDecision(Archetype):
         resolved_archetype = self.resolved(archetypes)
 
         # check drift against the base archetype
-        base_bullets = _referenced_ids(base_archetype.bullets)
-        resolved_bullets = _referenced_ids(resolved_archetype.bullets)
+        base_bullets = referenced_ids(base_archetype.bullets)
+        resolved_bullets = referenced_ids(resolved_archetype.bullets)
         added = set(resolved_bullets) - set(base_bullets)
         removed = set(base_bullets) - set(resolved_bullets)
         drift = max(len(added), len(removed))
@@ -115,4 +115,4 @@ class TailoringDecision(Archetype):
         if self.extends is None:
             raise ValueError("cannot resolve a root archetype (no extends)")
         base = archetypes[self.extends]
-        return _merge(self, base)
+        return merge_archetype(self, base)
