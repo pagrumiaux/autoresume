@@ -27,6 +27,8 @@ class TailoringDecision(Archetype):
     - drift = `max(len(added), len(removed))` of the resolved bullet list against the base's;
       it must be `<= MAX_BULLET_SWAPS`, and the resolved list must stay within
       `len(base) + 2` bullets (one page);
+    - `headline`, `description` and `signals` must be unset (any value, plain list or `ListDelta`):
+      they always come from the base archetype;
     - every failure raises a pydantic `ValidationError` whose message names the offending id.
 
     `resolved(archetypes)` returns the resolved `Archetype` (every field set, no `ListDelta`).
@@ -34,6 +36,16 @@ class TailoringDecision(Archetype):
 
     def _extends_is_set(self) -> bool:
         return self.extends is not None
+
+    def _check_no_free_text(self) -> None:
+        """headline, description and signals are never set: they are inherited from the base."""
+        set_fields = [
+            name
+            for name in ("headline", "description", "signals")
+            if getattr(self, name) is not None
+        ]
+        if set_fields:
+            raise ValueError(f"{set_fields!r} must not be set: inherited from the base archetype")
 
     def _check_remove_in_base(self, archetypes: dict[str, Archetype]) -> None:
         """Every id in a remove delta is in the resolved base archetype's bullets."""
@@ -97,6 +109,9 @@ class TailoringDecision(Archetype):
                 raise ValueError(f"extends unknown archetype {self.extends!r}")
         else:
             raise ValueError("extends is not set")
+
+        # headline, description and signals are inherited from the base
+        self._check_no_free_text()
 
         # every id in bullets (including add), skills_order and projects exists in the bank
         bank.check_archetype(self)
