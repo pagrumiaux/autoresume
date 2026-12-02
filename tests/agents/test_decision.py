@@ -93,7 +93,7 @@ def test_unknown_project_is_rejected() -> None:
 def test_missing_extends_is_rejected() -> None:
     """A decision without `extends` (a root archetype) raises."""
     context = {"bank": _big_bank(), "archetypes": {"base": _base()}}
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="extends is not set"):
         TailoringDecision.model_validate(_base().model_dump() | {"id": "job-1"}, context=context)
 
 
@@ -108,7 +108,7 @@ def test_more_swaps_than_the_cap_is_rejected() -> None:
     n = MAX_BULLET_SWAPS + 1
     swaps = {"add": ALL_IDS[8 : 8 + n], "remove": BASE_IDS[:n]}
     assert len(swaps["add"]) == n
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="exceeds MAX_BULLET_SWAPS"):
         _validate({"bullets": swaps})
 
 
@@ -117,13 +117,13 @@ def test_plain_list_swapping_more_than_the_cap_is_rejected() -> None:
     n = MAX_BULLET_SWAPS + 1
     bullets = BASE_IDS[n:] + ALL_IDS[8 : 8 + n]
     assert len(bullets) == len(BASE_IDS)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="exceeds MAX_BULLET_SWAPS"):
         _validate({"bullets": bullets})
 
 
 def test_too_many_additions_for_one_page_is_rejected() -> None:
     """Adding three bullets without removing any (within the cap) exceeds base + 2 and raises."""
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=r"exceeding base \+ 2"):
         _validate({"bullets": {"add": ALL_IDS[8:11]}})
 
 
