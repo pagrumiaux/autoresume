@@ -135,7 +135,7 @@ class Bank(Strict):
         skill_ids = {s.id for s in self.skills}
         project_ids = {p.id for p in self.projects}
         checks = [
-            ("bullet", _referenced_ids(archetype.bullets), bullet_ids),
+            ("bullet", referenced_ids(archetype.bullets), bullet_ids),
             ("skill", archetype.skills_order or [], skill_ids),
             ("project", archetype.projects or [], project_ids),
         ]
@@ -163,8 +163,12 @@ class ListDelta(Strict):
     remove: list[str] = []
 
 
-def _referenced_ids(value: "list[str] | ListDelta | None") -> list[str]:
-    """Ids a plain list or a delta points to (`add` only: `remove` may name inherited ids)."""
+def referenced_ids(value: "list[str] | ListDelta | None") -> list[str]:
+    """Ids that `value` points to, as a list.
+
+    None gives []. A plain list is returned as is (callers pass resolved fields this way). A
+    ListDelta gives only its `add`: `remove` may name inherited ids, so it is not a reference.
+    """
     if value is None:
         return []
     if isinstance(value, ListDelta):
