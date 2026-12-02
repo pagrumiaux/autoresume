@@ -150,3 +150,41 @@ def test_valid_decision_from_the_fake_bank_is_accepted() -> None:
     resolved = decision.resolved(archetypes)
     assert resolved.extends == "developer"
     assert set(resolved.bullets or []) == {"acme-script", "toy-bullet"}
+
+
+@pytest.mark.xfail(strict=True)
+def test_decision_setting_headline_is_rejected() -> None:
+    """A decision that sets `headline` raises, naming the field (inherited from the base)."""
+    with pytest.raises(ValidationError, match="headline"):
+        _validate({"headline": {"fr": "Inventé", "en": "Made up"}})
+
+
+@pytest.mark.xfail(strict=True)
+def test_decision_setting_description_is_rejected() -> None:
+    """A decision that sets `description` raises, naming the field."""
+    with pytest.raises(ValidationError, match="description"):
+        _validate({"description": "Invented description."})
+
+
+@pytest.mark.xfail(strict=True)
+def test_decision_setting_signals_as_a_list_is_rejected() -> None:
+    """A decision that sets `signals` as a plain list raises, naming the field."""
+    with pytest.raises(ValidationError, match="signals"):
+        _validate({"signals": ["invented"]})
+
+
+@pytest.mark.xfail(strict=True)
+def test_decision_setting_signals_as_a_delta_is_rejected() -> None:
+    """A decision that sets `signals` as an `{add, remove}` delta raises, naming the field."""
+    with pytest.raises(ValidationError, match="signals"):
+        _validate({"signals": {"add": ["invented"], "remove": ["python"]}})
+
+
+def test_valid_decision_inherits_headline_description_and_signals() -> None:
+    """A bullets-only decision resolves with the base headline, description and signals."""
+    decision = _validate({"bullets": {"add": ["b8"], "remove": ["b0"]}})
+    resolved = decision.resolved({"base": _base()})
+    base = _base()
+    assert resolved.headline == base.headline
+    assert resolved.description == base.description
+    assert resolved.signals == base.signals
