@@ -66,67 +66,67 @@ def _validate(data: dict[str, Any]) -> TailoringDecision:
     return TailoringDecision.model_validate(payload, context=context)
 
 
-@pytest.mark.xfail(strict=True)
 def test_unknown_bullet_in_add_is_rejected() -> None:
     """An id in `bullets.add` that is not in the bank raises, naming the id."""
     with pytest.raises(ValidationError, match="ghost-bullet"):
         _validate({"bullets": {"add": ["ghost-bullet"]}})
 
 
-@pytest.mark.xfail(strict=True)
 def test_removed_bullet_outside_base_is_rejected() -> None:
     """A `remove` id that is not in the resolved base raises, naming the id."""
     with pytest.raises(ValidationError, match="b10"):
         _validate({"bullets": {"remove": ["b10"]}})  # in the bank, not in the base
 
 
-@pytest.mark.xfail(strict=True)
 def test_unknown_skill_is_rejected() -> None:
     """An id in `skills_order` that is not a bank skill raises, naming the id."""
     with pytest.raises(ValidationError, match="ghost-skill"):
         _validate({"skills_order": ["python", "ghost-skill"]})
 
 
-@pytest.mark.xfail(strict=True)
 def test_unknown_project_is_rejected() -> None:
     """An id in `projects` that is not a bank project raises, naming the id."""
     with pytest.raises(ValidationError, match="ghost-project"):
         _validate({"projects": ["ghost-project"]})
 
 
-@pytest.mark.xfail(strict=True)
 def test_missing_extends_is_rejected() -> None:
     """A decision without `extends` (a root archetype) raises."""
     context = {"bank": _big_bank(), "archetypes": {"base": _base()}}
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="extends is not set"):
         TailoringDecision.model_validate(_base().model_dump() | {"id": "job-1"}, context=context)
 
 
-@pytest.mark.xfail(strict=True)
 def test_unknown_extends_is_rejected() -> None:
     """An `extends` naming no loaded archetype raises, naming it."""
     with pytest.raises(ValidationError, match="no-such-base"):
         _validate({"extends": "no-such-base"})
 
 
-@pytest.mark.xfail(strict=True)
 def test_more_swaps_than_the_cap_is_rejected() -> None:
     """Replacing more bullets than MAX_BULLET_SWAPS raises."""
     n = MAX_BULLET_SWAPS + 1
     swaps = {"add": ALL_IDS[8 : 8 + n], "remove": BASE_IDS[:n]}
     assert len(swaps["add"]) == n
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="exceeds MAX_BULLET_SWAPS"):
         _validate({"bullets": swaps})
 
 
-@pytest.mark.xfail(strict=True)
+def test_plain_list_swapping_more_than_the_cap_is_rejected() -> None:
+    """A plain `bullets` list replacing more than MAX_BULLET_SWAPS base bullets raises."""
+    n = MAX_BULLET_SWAPS + 1
+    bullets = BASE_IDS[n:] + ALL_IDS[8 : 8 + n]
+    assert len(bullets) == len(BASE_IDS)
+    with pytest.raises(ValidationError, match="exceeds MAX_BULLET_SWAPS"):
+        _validate({"bullets": bullets})
+
+
 def test_too_many_additions_for_one_page_is_rejected() -> None:
     """Adding three bullets without removing any (within the cap) exceeds base + 2 and raises."""
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=r"exceeding base \+ 2"):
         _validate({"bullets": {"add": ALL_IDS[8:11]}})
 
 
-@pytest.mark.xfail(strict=True)
 def test_swaps_at_the_cap_are_accepted() -> None:
     """Exactly MAX_BULLET_SWAPS swaps is accepted and resolved."""
     swaps = {"add": ALL_IDS[8 : 8 + MAX_BULLET_SWAPS], "remove": BASE_IDS[:MAX_BULLET_SWAPS]}
@@ -136,7 +136,6 @@ def test_swaps_at_the_cap_are_accepted() -> None:
     assert set(resolved.bullets or []) == set(BASE_IDS[MAX_BULLET_SWAPS:]) | set(swaps["add"])
 
 
-@pytest.mark.xfail(strict=True)
 def test_valid_decision_from_the_fake_bank_is_accepted() -> None:
     """A one-swap variant of the fixture `developer` archetype is accepted and resolved."""
     bank, archetypes = load_bank(FIXTURES)
