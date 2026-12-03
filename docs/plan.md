@@ -314,42 +314,55 @@ Each later phase is added here with `/jam` before it starts.
   - the default model in the code matches it (a `Q-` PR if it changed)
 
 ### P1.S12 — Tests, stubs and brief for the add-experience interview
-- goal: Failing tests, `TODO(PA)` stubs and a learning brief for the interview step behind `add-experience`, which asks questions until it can propose a valid bank entry.
+- goal: Failing tests, `TODO(PA)` stubs and a learning brief for the two interview steps behind `add-experience`: `next_question`, which asks or says it has enough, and `draft`, which proposes or revises a valid bank entry about the job being discussed.
 - depends_on: [P1.S2, P1.S5]
 - touches: [src/autoresume/agents/interview.py, tests/agents/test_interview.py, docs/learning/P1.S13.md]
-- read_first: [src/autoresume/bank/schema.py, docs/decisions/2026-11-25-core-by-user-plumbing-by-agents.md#decision]
+- read_first: [src/autoresume/bank/schema.py, docs/decisions/2026-11-25-core-by-user-plumbing-by-agents.md#decision, docs/decisions/2026-12-03-add-experience-interview-flow.md#decision]
 - acceptance:
-  - a stub `next_turn(history, bank, client, model)` returns either a question to ask or a draft entry (a bullet, an experience or a project) validated against the bank schema, with a docstring of the expected behaviour and `TODO(PA)`
-  - tests, using `FakeLLMClient`, cover: a question is returned while information is missing; a valid draft is returned once it is complete; an invalid draft is retried with the validation error; a draft reusing an existing id is rejected; a draft missing its FR or EN text is rejected
+  - `src/autoresume/agents/interview.py` defines the data types `Question(text)`, `ReadyToDraft(reason)` and `Draft` (the entry, its `parent_id` and its `new_skills`), the exception `InterviewError` and `MAX_DRAFT_RETRIES = 2`, with no logic
+  - a stub `next_question(history, bank, client, model)` returns either a `Question` or a `ReadyToDraft`, with a docstring of the expected behaviour (the history always starts with the user's summary) and `TODO(PA)`, and no implementation
+  - a stub `draft(history, bank, client, model)` returns a validated `Draft`: either a new experience or project with its bullets, or a list of new bullets with one `parent_id` naming an existing experience or project, plus the `new_skills` those bullets need; docstring and `TODO(PA)`, no implementation
+  - tests, using `FakeLLMClient`, cover: `next_question` returns a question; `next_question` returns `ReadyToDraft` when the model says it has enough; `draft` returns a valid draft; a draft adding a new skill in an existing category (one already used by a skill in the bank) is accepted; a draft is rejected when it reuses an id of the bank (entry, bullet or skill), when two items in the draft share an id, when it lacks its FR or EN text, when it tags a skill that is neither in the bank nor in `new_skills`, when it gives a new skill a category no bank skill uses, or when its `parent_id` names no experience or project; an invalid draft is retried with the validation error, and after 2 failed retries `InterviewError` is raised; when the history ends with the user's feedback on a previous draft, `draft` sends that feedback to the model and returns the new draft
   - each test has a one-line docstring; every test is marked `xfail(strict=True)` and `uv run pytest` passes
-  - `docs/learning/P1.S13.md` explains conversation state, when to stop asking, and validating structured output, links the API docs and lists common traps, with no solution code
+  - `docs/learning/P1.S13.md` explains conversation state, when to stop asking (the model proposes, the user decides), validating structured output and revising from feedback, links the API docs and lists common traps, with no solution code
 - test_first: false
-- notes: Depends on P1.S5 only because P1.S5 creates the `agents/` package.
+- notes: Depends on P1.S5 only because P1.S5 creates the `agents/` package. Reworked by the interview-flow plan change while its PR #40 was open: that PR gets a fix round to this spec.
 
 ### P1.S13 — [Human] Write the interview step
-- goal: You write `next_turn`, so the model interviews you about an experience and proposes a bank entry only when it is complete and valid.
+- goal: You write `next_question` and `draft`, so the model interviews you after your summary, proposes to stop when it has enough, and drafts and revises a valid bank entry about that job.
 - depends_on: [P1.S12]
 - acceptance:
   - every test in `tests/agents/test_interview.py` passes with its xfail marker removed
   - PR titled `P1.S13: …`, reviewed by pr-reviewer, merged
-- notes: Coached: read `docs/learning/P1.S13.md`; Bob coaches by levels (hint, explanation, example) and writes none of the code.
+- notes: Coached: read `docs/learning/P1.S13.md`; Bob coaches by levels (hint, explanation, example) and writes none of the code. How many questions per turn and when to propose stopping are prompt choices left to you.
 
-### P1.S14 — `add-experience` command
-- goal: `autoresume add-experience` runs the interview in the terminal, shows the draft entry, and on your OK saves it to the bank, so the bank grows without hand-editing YAML.
-- depends_on: [P1.S10, P1.S12]
-- touches: [src/autoresume/cli.py, src/autoresume/bank/writer.py, tests/test_cli_add_experience.py, tests/bank/test_writer.py]
-- read_first: [src/autoresume/bank/loader.py, docs/decisions/2026-11-23-bank-schema.md#decision]
+### P1.S14 — Bank writer for interview drafts
+- goal: A writer that saves a confirmed interview draft into `bank.yaml`, keeping everything else and its comments, and restores the file if the bank no longer loads, so `add-experience` never leaves a broken bank.
+- depends_on: [P1.S12]
+- touches: [src/autoresume/bank/writer.py, tests/bank/test_writer.py]
+- read_first: [src/autoresume/bank/loader.py, docs/decisions/2026-11-23-bank-schema.md#decision, docs/decisions/2026-12-03-add-experience-interview-flow.md#decision]
 - acceptance:
-  - the command loops: prints the question, reads your answer, until `next_turn` returns a draft; then shows it in FR and EN and asks to save, edit or cancel
-  - on save, the entry is written to the bank file the layout puts it in, other entries and comments are kept, and `load_bank` on the result succeeds
-  - if the bank no longer loads after the write, the file is restored and the command exits non-zero with the error
-  - cancel writes nothing
-  - tests replace `next_turn` with a fake, so they pass while P1.S13's tests are still xfail
+  - a function in `src/autoresume/bank/writer.py` takes a bank path and a `Draft` and writes it: a new experience or project is appended to its list, new bullets go under their existing experience or project, and new skills are appended to the skill list
+  - other entries and YAML comments are kept, and `load_bank` on the result succeeds
+  - if `load_bank` fails after the write, the file is restored byte for byte and the error is raised
+  - tests in `tests/bank/test_writer.py` cover each of the three insert places, comment keeping and the restore, on a copy of the fake bank in `tests/fixtures/`
 - notes: Keeping YAML comments may need `ruamel.yaml`; add it with `uv add` if so. `bank/writer.py` is agent-owned, like `loader.py`.
+
+### P1.S15 — `add-experience` command
+- goal: `autoresume add-experience` takes your summary, runs the questions, then drafts and revises the entry with you until you save it to the bank, so the bank grows without hand-editing YAML.
+- depends_on: [P1.S10, P1.S12, P1.S14]
+- touches: [src/autoresume/cli.py, tests/test_cli_add_experience.py]
+- read_first: [docs/decisions/2026-12-03-add-experience-interview-flow.md#decision]
+- acceptance:
+  - the command first asks for your summary of the experience, with no model call, then loops on `next_question`: prints the question and reads your answer; the answer `done` ends the questions; on `ReadyToDraft` it shows the reason and asks `Draft now? [y/n]`, where `n` goes back to the questions
+  - it then calls `draft`, shows the entry and any new skills in FR and EN, and asks `[s]ave, [r]evise or [c]ancel`; `r` reads your feedback, adds it to the history and calls `draft` again, until you save or cancel
+  - `s` calls the P1.S14 writer; if it raises, the command exits non-zero with the error
+  - `c` writes nothing
+  - tests use Typer's `CliRunner` with scripted input (`done`, `y`, `n`, `s`, `r`, `c`) and replace `next_question`, `draft` and the writer with fakes, so they pass while P1.S13's tests are still xfail
 
 ### P1.Z — Cleanup
 - goal: Remove duplication and simplify the phase's agent-written code, with no change in behaviour.
-- depends_on: [P1.S2, P1.S3, P1.S5, P1.S7, P1.S9, P1.S10, P1.S12, P1.S14]
+- depends_on: [P1.S2, P1.S3, P1.S5, P1.S7, P1.S9, P1.S10, P1.S12, P1.S14, P1.S15]
 - touches: [src/autoresume/llm/, src/autoresume/cli.py, src/autoresume/render/, src/autoresume/bank/writer.py, tests/]
 - acceptance:
   - no duplicated helpers across the phase; all existing tests pass unchanged
@@ -359,7 +372,7 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P1.D — Docs
 - goal: README sections for `tailor` and `add-experience` with the OpenRouter setup, and a Phase 1 entry in the CHANGELOG.
-- depends_on: [P1.S2, P1.S3, P1.S5, P1.S7, P1.S9, P1.S10, P1.S12, P1.S14]
+- depends_on: [P1.S2, P1.S3, P1.S5, P1.S7, P1.S9, P1.S10, P1.S12, P1.S14, P1.S15]
 - touches: [README.md, CHANGELOG.md]
 - acceptance:
   - README covers setting OPENROUTER_API_KEY, `autoresume tailor` and `autoresume add-experience`, and where the call log is written
