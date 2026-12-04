@@ -203,6 +203,28 @@ def test_identity_card_omits_a_link_that_is_not_given():
     assert "null" not in text
 
 
+def _link_targets(reader: PdfReader) -> set[str]:
+    return {
+        annot.get_object()["/A"]["/URI"]
+        for page in reader.pages
+        for annot in page.get("/Annots", [])
+        if "/URI" in annot.get_object().get("/A", {})
+    }
+
+
+def test_identity_links_are_clickable_and_the_phone_is_not():
+    targets = _link_targets(_compile(_example_data()))
+    for key in ("website", "github", "scholar", "music"):
+        assert f"https://{IDENTITY[key]}" in targets, key
+    assert not any(IDENTITY["phone"] in t for t in targets)
+
+
+def test_link_with_a_scheme_is_not_prefixed_twice():
+    data = _example_data()
+    data["website"] = "http://janedoe.example.org"
+    assert "http://janedoe.example.org" in _link_targets(_compile(data))
+
+
 @pytest.mark.parametrize(
     ("lang", "present", "absent"),
     [

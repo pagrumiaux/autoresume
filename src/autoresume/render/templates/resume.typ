@@ -62,7 +62,11 @@
   str(start) + " – " + str(end)
 }
 
-#let link-line(value) = if value != none [#value \ ]
+// A link is clickable; a value without a scheme ("github.com/you") gets https://.
+#let url-of(value) = if value.contains("://") { value } else { "https://" + value }
+#let link-line(value) = if value != none [#link(url-of(value))[#value] \ ]
+// The phone stays plain text.
+#let text-line(value) = if value != none [#value \ ]
 
 // Identity card: dark block at the top of the sidebar.
 #let identity = block(width: 100%, fill: accent, inset: (x: 0.8cm, y: 0.9cm), {
@@ -73,7 +77,7 @@
   text(size: 11pt)[#d.title]
   v(0.7em)
   set text(size: 9pt)
-  link-line(d.phone)
+  text-line(d.phone)
   link-line(d.website)
   link-line(d.github)
   link-line(d.scholar)
