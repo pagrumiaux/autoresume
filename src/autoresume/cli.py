@@ -1,6 +1,7 @@
 """Command-line entry point."""
 
 import os
+import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -106,6 +107,7 @@ def tailor_command(
     if archetype not in archetypes:
         _fail(f"Unknown archetype {archetype!r}. Available: {', '.join(sorted(archetypes))}")
 
+    client = _UsageClient(_make_client())  # before the folder: a missing API key leaves nothing
     folder = data_dir / "applications" / f"{date.today().isoformat()}_{name}"
     try:
         folder.mkdir(parents=True)
@@ -115,10 +117,10 @@ def tailor_command(
     jd_text = jd.read_text(encoding="utf-8")
     (folder / "job_description.md").write_text(jd_text, encoding="utf-8")
 
-    client = _UsageClient(_make_client())
     try:
         decision = tailor(jd_text, loaded, archetypes[archetype], client, model)
     except TailoringError as exc:
+        shutil.rmtree(folder)  # nothing worth keeping yet: let the user retry with the same name
         _fail(f"Tailoring failed: {exc}")
     (folder / "decision.json").write_text(
         decision.model_dump_json(exclude_none=True, indent=2), encoding="utf-8"

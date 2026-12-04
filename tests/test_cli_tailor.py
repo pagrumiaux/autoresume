@@ -106,7 +106,7 @@ def test_overflowing_resume_exits_nonzero_but_keeps_folder(env, monkeypatch):
 
 
 def test_tailoring_error_exits_nonzero(env, monkeypatch):
-    _, jd, _ = env
+    data, jd, _ = env
 
     def boom(*a, **k):
         raise TailoringError("nope")
@@ -115,6 +115,7 @@ def test_tailoring_error_exits_nonzero(env, monkeypatch):
     result = _run(jd)
     assert result.exit_code != 0
     assert "nope" in result.output
+    assert not _folder(data).exists()
 
 
 def test_unknown_archetype_exits_nonzero(env):
