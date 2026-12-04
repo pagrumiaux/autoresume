@@ -17,6 +17,12 @@ ROOT = TEMPLATE.parent
 HIDDEN_CATEGORY = "soft"
 
 
+def sorted_bullets(bullets: list, chosen: list[str]) -> list:
+    """Keep the bullets whose id is in `chosen`, in the order of `chosen`."""
+    rank = {id_: i for i, id_ in enumerate(chosen)}
+    return sorted((b for b in bullets if b.id in rank), key=lambda b: rank[b.id])
+
+
 def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
     """Resolve the bank and archetype to the one-language data the template reads."""
     chosen = archetype.bullets if isinstance(archetype.bullets, list) else []
@@ -26,7 +32,7 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
     ]
     experiences = []
     for exp in bank.experiences:
-        bullets = [getattr(b.text, lang) for b in exp.bullets if b.id in chosen]
+        bullets = [getattr(b.text, lang) for b in sorted_bullets(exp.bullets, chosen)]
         if bullets:
             experiences.append(
                 {
@@ -38,7 +44,10 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
                 }
             )
     projects = [
-        {"name": p.name, "bullets": [getattr(b.text, lang) for b in p.bullets if b.id in chosen]}
+        {
+            "name": p.name,
+            "bullets": [getattr(b.text, lang) for b in sorted_bullets(p.bullets, chosen)],
+        }
         for p in bank.projects
         if p.id in (archetype.projects or [])
     ]
