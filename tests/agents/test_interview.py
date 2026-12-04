@@ -162,13 +162,13 @@ def test_invalid_draft_is_rejected(name: str) -> None:
 @NOT_YET
 def test_invalid_draft_is_retried_with_the_error_sent_back() -> None:
     """The retry request repeats the bad reply and the error; the first request has neither."""
-    bad = _reply(entry=_experience([_bullet("acme-script")]))
+    bad = _reply(entry=_experience([_bullet("dup-id"), _bullet("dup-id")]))
     result, client = _draft(bad, _reply())
     assert isinstance(result, Draft)
     assert len(client.requests) == 2
-    assert "acme-script" not in _request_text(client.requests[0])
-    # the retry holds the bad reply and an error text, both naming the id
-    assert _request_text(client.requests[1]).count("acme-script") >= 2
+    assert "dup-id" not in _request_text(client.requests[0])
+    # the retry holds the bad reply (id twice) and an error text naming the id
+    assert _request_text(client.requests[1]).count("dup-id") >= 3
 
 
 @NOT_YET
