@@ -16,7 +16,7 @@ from autoresume.llm.client import LLMClient, LLMResult
 from autoresume.render.render import render as render_pdf
 from autoresume.render.tailored import render_decision
 
-DEFAULT_MODEL = "anthropic/claude-sonnet-4.5"
+DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 
 app = typer.Typer(help="Tailor your resume to a job description.", no_args_is_help=True)
 
