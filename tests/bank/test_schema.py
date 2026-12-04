@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from autoresume.bank import Archetype, Bank, Text
 
 BANK: dict[str, Any] = {
+    "profile": {"name": "Test Person"},
     "skills": [
         {"id": "pytorch", "label": {"fr": "PyTorch", "en": "PyTorch"}, "category": "ml"},
         {

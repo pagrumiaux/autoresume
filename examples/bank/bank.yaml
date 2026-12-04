@@ -1,4 +1,9 @@
 # Fictional bank for demos and tests. Every person, employer and fact is made up.
+profile:
+  name: Alex Example
+  website: alex.example.org
+  scholar: scholar.example.org/alex
+  music: music.example.org/alex
 skills:
   - id: python
     label: {fr: Python, en: Python}

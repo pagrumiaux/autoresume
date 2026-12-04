@@ -16,6 +16,8 @@ from autoresume.bank.schema import Archetype, ListDelta
 from autoresume.render.render import _build_data
 
 BANK_YAML = """\
+profile:
+  name: Test Person
 skills:
   - id: pytorch
     label: {fr: PyTorch, en: PyTorch}

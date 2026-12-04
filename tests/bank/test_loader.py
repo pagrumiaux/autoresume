@@ -37,6 +37,8 @@ PROJECT = """\
 """
 
 SKILLS = """\
+profile:
+  name: Test Person
 skills:
   - id: pytorch
     label: {fr: PyTorch, en: PyTorch}

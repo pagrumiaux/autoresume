@@ -1,4 +1,7 @@
 # Small fictional bank for unit tests.
+profile:
+  name: Test Person
+  website: test-person.example.org
 skills:
   - id: python
     label: {fr: Python, en: Python}

@@ -95,9 +95,21 @@ class Education(Strict):
         return self
 
 
+class Profile(Strict):
+    """Who the resume is about: the name is required, phone and links are optional."""
+
+    name: NonEmptyStr
+    phone: str | None = None
+    website: str | None = None
+    github: str | None = None
+    scholar: str | None = None
+    music: str | None = None
+
+
 class Bank(Strict):
     """The whole `bank.yaml`."""
 
+    profile: Profile
     skills: list[Skill]
     education: list[Education]  # required; an explicit empty list is valid
     experiences: list[Experience]

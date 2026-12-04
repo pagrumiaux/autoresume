@@ -66,6 +66,7 @@ def _bank(skills: list[dict], bullets: int = 1, bullet_words: int = 8) -> tuple[
     ]
     bank = Bank.model_validate(
         {
+            "profile": {"name": "Test Person"},
             "skills": [
                 {"id": s["id"], "label": {"fr": s["id"], "en": s["id"]}, "category": s["category"]}
                 for s in skills

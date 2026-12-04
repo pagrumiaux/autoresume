@@ -54,13 +54,12 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
     categories = dict.fromkeys(s.category for s in skills)
     return {
         "lang": lang,
-        # No profile in the bank yet: the template needs these keys, so they are blank.
-        "name": "",
-        "phone": None,
-        "website": None,
-        "github": None,
-        "scholar": None,
-        "music": None,
+        "name": bank.profile.name,
+        "phone": bank.profile.phone,
+        "website": bank.profile.website,
+        "github": bank.profile.github,
+        "scholar": bank.profile.scholar,
+        "music": bank.profile.music,
         "headline": getattr(archetype.headline, lang) if archetype.headline else "",
         "skills": [{"label": getattr(s.label, lang), "category": s.category} for s in skills],
         "category_titles": {c: category_heading(c, lang) for c in categories},

@@ -16,6 +16,7 @@ from autoresume.bank import Bank
 INSTITUTION = "Université d'Exemple"
 
 BANK: dict[str, Any] = {
+    "profile": {"name": "Test Person"},
     "skills": [{"id": "pytorch", "label": {"fr": "PyTorch", "en": "PyTorch"}, "category": "ml"}],
     "education": [
         {
