@@ -37,6 +37,8 @@ PROJECT = """\
 """
 
 SKILLS = """\
+profile:
+  name: Test Person
 skills:
   - id: pytorch
     label: {fr: PyTorch, en: PyTorch}
@@ -61,6 +63,7 @@ skills_order: [pytorch]
 bullets: [acme-denoiser]
 projects: [toy-synth]
 signals: [paper]
+profile_links: [github]
 """
 
 VARIANT_ARCHETYPE = """\

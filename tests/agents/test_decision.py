@@ -28,6 +28,7 @@ def _big_bank() -> Bank:
     """A bank with 16 bullets (b0..b15), one skill and one project, to exceed the drift cap."""
     return Bank.model_validate(
         {
+            "profile": {"name": "Test Person"},
             "skills": [
                 {"id": "python", "label": {"fr": "Python", "en": "Python"}, "category": "l"}
             ],
@@ -57,6 +58,7 @@ def _base() -> Archetype:
         bullets=BASE_IDS,
         projects=["proj"],
         signals=["python"],
+        profile_links=["github"],
     )
 
 

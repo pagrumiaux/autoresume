@@ -1,10 +1,9 @@
 // One-page resume, sidebar layout (P0.S10 direction, examples/layouts/sidebar.typ).
 // Input: one JSON string in `sys.inputs.data`, already resolved to one language.
-// Every key must be present; null is allowed only for phone, website, github, scholar, music,
-// topic and end. Optional: category_titles {category id: heading}, used for skill headings
+// Every key must be present; null is allowed only for phone, topic and end. Optional: category_titles {category id: heading}, used for skill headings
 // (fallback: built-in languages/data titles, then the raw category id).
 // Overflow flows to a second page; the page-count check of P0.S12 catches it.
-// Keys: lang ("fr"|"en"), name, title, phone, website, github, scholar, music, headline,
+// Keys: lang ("fr"|"en"), name, phone, links [string], headline,
 // skills [{label, category}], education [{institution, degree, topic, start, end}],
 // experiences [{org, role, start, end, bullets}], projects [{name, bullets}].
 // Skills of category "soft" are never printed (they only tag bullets for selection).
@@ -62,22 +61,21 @@
   str(start) + " – " + str(end)
 }
 
-#let link-line(value) = if value != none [#value \ ]
+// A link is clickable; a value without a scheme ("github.com/you") gets https://.
+#let url-of(value) = if value.contains("://") { value } else { "https://" + value }
+#let link-line(value) = if value != none [#link(url-of(value))[#value] \ ]
+// The phone stays plain text.
+#let text-line(value) = if value != none [#value \ ]
 
 // Identity card: dark block at the top of the sidebar.
 #let identity = block(width: 100%, fill: accent, inset: (x: 0.8cm, y: 0.9cm), {
   set text(fill: white)
   set par(leading: 0.55em)
   text(size: 15pt, weight: "bold")[#d.name]
-  v(0.2em)
-  text(size: 11pt)[#d.title]
   v(0.7em)
   set text(size: 9pt)
-  link-line(d.phone)
-  link-line(d.website)
-  link-line(d.github)
-  link-line(d.scholar)
-  link-line(d.music)
+  text-line(d.phone)
+  for l in d.links { link-line(l) }
 })
 
 #let given-titles = d.at("category_titles", default: (:))

@@ -51,17 +51,17 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
         for p in bank.projects
         if p.id in (archetype.projects or [])
     ]
+    links = [
+        value
+        for key in archetype.profile_links or []
+        if (value := getattr(bank.profile, key, None))
+    ]
     categories = dict.fromkeys(s.category for s in skills)
     return {
         "lang": lang,
-        # No identity in the bank yet: the template needs these keys, so they are blank.
-        "name": "",
-        "title": "",
-        "phone": None,
-        "website": None,
-        "github": None,
-        "scholar": None,
-        "music": None,
+        "name": bank.profile.name,
+        "phone": bank.profile.phone,
+        "links": links,
         "headline": getattr(archetype.headline, lang) if archetype.headline else "",
         "skills": [{"label": getattr(s.label, lang), "category": s.category} for s in skills],
         "category_titles": {c: category_heading(c, lang) for c in categories},

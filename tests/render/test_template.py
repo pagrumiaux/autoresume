@@ -27,13 +27,14 @@ BANK_DIRS = [ROOT / "examples" / "bank", ROOT / "tests" / "fixtures" / "bank"]
 
 IDENTITY = {
     "name": "Jane Doe",
-    "title": "Data Engineer",
     "phone": "+33 6 00 00 00 00",
-    "website": "janedoe.example.org",
-    "github": "github.com/janedoe",
-    "scholar": "scholar.example.org/janedoe",
-    "music": "music.example.org/janedoe",
 }
+LINKS = [
+    "janedoe.example.org",
+    "github.example.org/janedoe",
+    "scholar.example.org/janedoe",
+    "linkedin.example.org/janedoe",
+]
 
 
 def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
@@ -64,6 +65,7 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
     return {
         "lang": lang,
         **IDENTITY,
+        "links": LINKS,
         "headline": archetype.headline.model_dump()[lang],
         "skills": [
             {"label": skills[i].label.model_dump()[lang], "category": skills[i].category}
@@ -188,19 +190,41 @@ def test_soft_skills_are_hidden_in_fr_too():
     assert "CompetenceSouplesseQwx" not in text
 
 
-def test_identity_card_prints_name_title_phone_website_and_links():
+def test_identity_card_prints_name_phone_website_and_links():
     text = " ".join(_text(_compile(_example_data())).split())
-    for key in ("name", "title", "phone", "website", "github", "scholar", "music"):
-        assert IDENTITY[key] in text, key
+    for value in (IDENTITY["name"], IDENTITY["phone"], *LINKS):
+        assert value in text, value
 
 
 def test_identity_card_omits_a_link_that_is_not_given():
     data = _example_data()
-    data["scholar"] = None
+    data["links"] = [x for x in LINKS if "scholar" not in x]
     text = " ".join(_text(_compile(data)).split())
-    assert IDENTITY["scholar"] not in text
+    assert "scholar.example.org" not in text
     assert "None" not in text
     assert "null" not in text
+
+
+def _link_targets(reader: PdfReader) -> set[str]:
+    return {
+        annot.get_object()["/A"]["/URI"]
+        for page in reader.pages
+        for annot in page.get("/Annots", [])
+        if "/URI" in annot.get_object().get("/A", {})
+    }
+
+
+def test_identity_links_are_clickable_and_the_phone_is_not():
+    targets = _link_targets(_compile(_example_data()))
+    for link in LINKS:
+        assert f"https://{link}" in targets, link
+    assert not any(IDENTITY["phone"] in t for t in targets)
+
+
+def test_link_with_a_scheme_is_not_prefixed_twice():
+    data = _example_data()
+    data["links"] = ["http://janedoe.example.org"]
+    assert "http://janedoe.example.org" in _link_targets(_compile(data))
 
 
 @pytest.mark.parametrize(

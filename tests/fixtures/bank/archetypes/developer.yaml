@@ -6,5 +6,6 @@ headline:
 skills_order: [python, teamwork]
 bullets: [acme-script, acme-team]
 projects: [toy-project]
+profile_links: [github, linkedin, website]
 signals:
   - python
