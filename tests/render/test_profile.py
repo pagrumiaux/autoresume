@@ -15,7 +15,6 @@ FIXTURES = Path(__file__).parent.parent / "fixtures"
 
 PROFILE = {
     "name": "Jane Doe",
-    "title": {"fr": "Ingénieure données", "en": "Data Engineer"},
     "phone": "+33 6 00 00 00 00",
     "website": "janedoe.example.org",
     "github": "github.com/janedoe",
@@ -41,15 +40,14 @@ def test_bank_accepts_a_profile():
 
 @pytest.mark.xfail(strict=True, reason="render blanks the identity")
 @pytest.mark.parametrize("lang", ["fr", "en"])
-def test_render_prints_name_title_and_links(lang, tmp_path):
-    """The PDF header shows the profile's name, title in `lang`, phone and links."""
+def test_render_prints_name_phone_and_links(lang, tmp_path):
+    """The PDF header shows the profile's name, phone and links."""
     bank, archetypes = load_bank(FIXTURES / "bank")
     out = tmp_path / "r.pdf"
     render(_bank_with_profile(bank), archetypes["developer"], lang, out)
     text = _text(out)
     for value in (
         "Jane Doe",
-        PROFILE["title"][lang],
         *(PROFILE[k] for k in ("phone", "website", "github")),
     ):
         assert value in text, value
@@ -69,4 +67,3 @@ def test_render_data_has_no_blank_identity(monkeypatch, tmp_path):
     monkeypatch.setattr(typst, "compile", spy)
     render(_bank_with_profile(bank), archetypes["developer"], "en", tmp_path / "r.pdf")
     assert seen["name"] == "Jane Doe"
-    assert seen["title"] == "Data Engineer"

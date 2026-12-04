@@ -4,7 +4,7 @@
 // topic and end. Optional: category_titles {category id: heading}, used for skill headings
 // (fallback: built-in languages/data titles, then the raw category id).
 // Overflow flows to a second page; the page-count check of P0.S12 catches it.
-// Keys: lang ("fr"|"en"), name, title, phone, website, github, scholar, music, headline,
+// Keys: lang ("fr"|"en"), name, phone, website, github, scholar, music, headline,
 // skills [{label, category}], education [{institution, degree, topic, start, end}],
 // experiences [{org, role, start, end, bullets}], projects [{name, bullets}].
 // Skills of category "soft" are never printed (they only tag bullets for selection).
@@ -73,8 +73,6 @@
   set text(fill: white)
   set par(leading: 0.55em)
   text(size: 15pt, weight: "bold")[#d.name]
-  v(0.2em)
-  text(size: 11pt)[#d.title]
   v(0.7em)
   set text(size: 9pt)
   text-line(d.phone)

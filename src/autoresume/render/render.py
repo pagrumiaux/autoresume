@@ -54,9 +54,8 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
     categories = dict.fromkeys(s.category for s in skills)
     return {
         "lang": lang,
-        # No identity in the bank yet: the template needs these keys, so they are blank.
+        # No profile in the bank yet: the template needs these keys, so they are blank.
         "name": "",
-        "title": "",
         "phone": None,
         "website": None,
         "github": None,

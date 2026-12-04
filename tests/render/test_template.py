@@ -27,7 +27,6 @@ BANK_DIRS = [ROOT / "examples" / "bank", ROOT / "tests" / "fixtures" / "bank"]
 
 IDENTITY = {
     "name": "Jane Doe",
-    "title": "Data Engineer",
     "phone": "+33 6 00 00 00 00",
     "website": "janedoe.example.org",
     "github": "github.com/janedoe",
@@ -188,9 +187,9 @@ def test_soft_skills_are_hidden_in_fr_too():
     assert "CompetenceSouplesseQwx" not in text
 
 
-def test_identity_card_prints_name_title_phone_website_and_links():
+def test_identity_card_prints_name_phone_website_and_links():
     text = " ".join(_text(_compile(_example_data())).split())
-    for key in ("name", "title", "phone", "website", "github", "scholar", "music"):
+    for key in ("name", "phone", "website", "github", "scholar", "music"):
         assert IDENTITY[key] in text, key
 
 
