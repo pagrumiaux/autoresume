@@ -47,7 +47,6 @@ def _text(request: dict[str, Any]) -> str:
     return " ".join(str(m["content"]) for m in request["messages"])
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("name", NAMES)
 def test_valid_response_returns_a_decision(name: str) -> None:
     """A valid reply to each fixture job description comes back as a decision, in one call."""
@@ -59,7 +58,6 @@ def test_valid_response_returns_a_decision(name: str) -> None:
     assert _jd(name).strip() in _text(client.requests[0])
 
 
-@pytest.mark.xfail(strict=True)
 def test_request_passes_the_decision_json_schema() -> None:
     """The request carries the decision's JSON schema, the model and the `tailor` step name."""
     client = FakeLLMClient([_response("backend-python")])
@@ -70,7 +68,6 @@ def test_request_passes_the_decision_json_schema() -> None:
     assert request["json_schema"] == TailoringDecision.model_json_schema()
 
 
-@pytest.mark.xfail(strict=True)
 def test_invalid_response_is_retried_with_the_error_sent_back() -> None:
     """An invalid reply is retried with its error in the next request; a valid reply then wins."""
     client = FakeLLMClient([GHOST, _response("backend-python")])
@@ -85,7 +82,6 @@ def test_invalid_response_is_retried_with_the_error_sent_back() -> None:
     assert "ghost-bullet" in second["messages"][-1]["content"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_malformed_json_is_retried() -> None:
     """A reply that is not JSON counts as invalid and is retried."""
     client = FakeLLMClient(["not json at all", _response("team-lead")])
@@ -93,7 +89,6 @@ def test_malformed_json_is_retried() -> None:
     assert len(client.requests) == 2
 
 
-@pytest.mark.xfail(strict=True)
 def test_gives_up_after_two_failed_retries() -> None:
     """Three invalid replies raise TailoringError naming the last error, after exactly 3 calls."""
     client = FakeLLMClient([_ghost(n) for n in range(1, MAX_RETRIES + 2)])
