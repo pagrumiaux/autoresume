@@ -103,7 +103,11 @@ class Profile(Strict):
     website: str | None = None
     github: str | None = None
     scholar: str | None = None
-    music: str | None = None
+    linkedin: str | None = None
+    spotify: str | None = None
+
+
+PROFILE_LINKS = ("website", "github", "scholar", "linkedin", "spotify")
 
 
 class Bank(Strict):
@@ -143,6 +147,12 @@ class Bank(Strict):
         Ids inside `{add}` deltas count too. Done here, not in Archetype, because an archetype
         alone cannot know which ids exist.
         """
+        for link in archetype.profile_links or []:
+            if link not in PROFILE_LINKS:
+                raise ValueError(
+                    f"archetype {archetype.id!r} has unknown profile link {link!r}; "
+                    f"expected one of {list(PROFILE_LINKS)}"
+                )
         bullet_ids = {b.id for b in self.bullets()}
         skill_ids = {s.id for s in self.skills}
         project_ids = {p.id for p in self.projects}
@@ -205,6 +215,8 @@ class Archetype(Strict):
     bullets: list[str] | ListDelta | None = None
     projects: list[str] | None = None
     signals: list[str] | ListDelta | None = None
+    # Ordered profile links to print (e.g. ["github", "linkedin"]); names are Profile fields.
+    profile_links: list[str] | None = None
 
     @model_validator(mode="after")
     def _root_sets_every_field(self) -> Self:
@@ -220,6 +232,7 @@ class Archetype(Strict):
                     "bullets",
                     "projects",
                     "signals",
+                    "profile_links",
                 )
                 if getattr(self, name) is None
             ]

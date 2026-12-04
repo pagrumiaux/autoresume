@@ -59,6 +59,7 @@ skills_order: [pytorch]
 bullets: [b1, b2, b3]
 projects: [toy-synth]
 signals: [s1, s2, s3]
+profile_links: [github, website]
 """
 
 

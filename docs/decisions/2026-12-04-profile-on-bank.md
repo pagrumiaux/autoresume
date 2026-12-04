@@ -8,7 +8,7 @@
 The template prints an identity card (name, phone, website, github, scholar, music), but the bank has nowhere to store those values. `render._build_data` therefore hard-codes them blank, and every rendered resume lacks its header.
 
 ## Decision
-`Bank` gets a required `profile` with `name` (string), and optional `phone`, `website`, `github`, `scholar`, `music` (strings, omitted when unused). `render` copies them to the template. The card has no job title: the archetype `headline` is the only tagline, printed above the experience.
+`Bank` gets a required `profile` with `name` (string), and optional `phone`, `website`, `github`, `scholar`, `linkedin`, `spotify` (strings, omitted when unused). Each archetype lists in `profile_links` which of the links to print and in what order (inherited like other archetype fields; a root must set it). `render` copies the name, phone and the listed links to the template. The card has no job title: the archetype `headline` is the only tagline, printed above the experience.
 
 ## Rejected options
 - Identity in each archetype: it never varies, so it would be repeated in every file (same reason as education).

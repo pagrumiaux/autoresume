@@ -10,6 +10,7 @@ bullets:
   [nordwind-pipeline, nordwind-sql, nordwind-model, nordwind-mentor, calderon-scala,
    calderon-bash, calderon-planning, weather-sql, trail-model]
 projects: [weather-notebook, trail-planner]
+profile_links: [github, linkedin, website]
 signals:
   - pipeline
   - SQL

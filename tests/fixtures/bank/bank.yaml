@@ -2,6 +2,10 @@
 profile:
   name: Test Person
   website: test-person.example.org
+  github: github.example.org/test-person
+  scholar: scholar.example.org/test-person
+  linkedin: linkedin.example.org/in/test-person
+  spotify: spotify.example.org/test-person
 skills:
   - id: python
     label: {fr: Python, en: Python}

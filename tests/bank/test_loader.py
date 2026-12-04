@@ -63,6 +63,7 @@ skills_order: [pytorch]
 bullets: [acme-denoiser]
 projects: [toy-synth]
 signals: [paper]
+profile_links: [github]
 """
 
 VARIANT_ARCHETYPE = """\

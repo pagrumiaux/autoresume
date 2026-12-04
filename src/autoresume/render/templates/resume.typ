@@ -1,10 +1,9 @@
 // One-page resume, sidebar layout (P0.S10 direction, examples/layouts/sidebar.typ).
 // Input: one JSON string in `sys.inputs.data`, already resolved to one language.
-// Every key must be present; null is allowed only for phone, website, github, scholar, music,
-// topic and end. Optional: category_titles {category id: heading}, used for skill headings
+// Every key must be present; null is allowed only for phone, topic and end. Optional: category_titles {category id: heading}, used for skill headings
 // (fallback: built-in languages/data titles, then the raw category id).
 // Overflow flows to a second page; the page-count check of P0.S12 catches it.
-// Keys: lang ("fr"|"en"), name, phone, website, github, scholar, music, headline,
+// Keys: lang ("fr"|"en"), name, phone, links [string], headline,
 // skills [{label, category}], education [{institution, degree, topic, start, end}],
 // experiences [{org, role, start, end, bullets}], projects [{name, bullets}].
 // Skills of category "soft" are never printed (they only tag bullets for selection).
@@ -76,10 +75,7 @@
   v(0.7em)
   set text(size: 9pt)
   text-line(d.phone)
-  link-line(d.website)
-  link-line(d.github)
-  link-line(d.scholar)
-  link-line(d.music)
+  for l in d.links { link-line(l) }
 })
 
 #let given-titles = d.at("category_titles", default: (:))

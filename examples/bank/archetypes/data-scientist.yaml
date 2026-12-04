@@ -10,6 +10,7 @@ bullets:
   [brightfield-forecast, brightfield-stats, brightfield-team, brightfield-dashboard,
    nordwind-pipeline, weather-forecast, weather-plots, trail-stats]
 projects: [weather-notebook, trail-planner]
+profile_links: [scholar, github, linkedin]
 signals:
   - forecasting
   - statistics

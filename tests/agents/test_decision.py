@@ -58,6 +58,7 @@ def _base() -> Archetype:
         bullets=BASE_IDS,
         projects=["proj"],
         signals=["python"],
+        profile_links=["github"],
     )
 
 

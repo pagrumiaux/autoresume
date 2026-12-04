@@ -69,6 +69,7 @@ ARCHETYPE: dict[str, Any] = {
     "bullets": ["acme-2022-denoiser"],
     "projects": ["toy-synth"],
     "signals": ["speech enhancement", "real-time"],
+    "profile_links": ["github", "linkedin"],
 }
 
 
