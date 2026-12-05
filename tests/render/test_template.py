@@ -30,10 +30,10 @@ IDENTITY = {
     "phone": "+33 6 00 00 00 00",
 }
 LINKS = [
-    "janedoe.example.org",
-    "github.example.org/janedoe",
-    "scholar.example.org/janedoe",
-    "linkedin.example.org/janedoe",
+    {"label": "Website", "url": "janedoe.example.org"},
+    {"label": "GitHub", "url": "github.example.org/janedoe"},
+    {"label": "Scholar", "url": "scholar.example.org/janedoe"},
+    {"label": "LinkedIn", "url": "linkedin.example.org/janedoe"},
 ]
 
 
@@ -190,16 +190,20 @@ def test_soft_skills_are_hidden_in_fr_too():
     assert "CompetenceSouplesseQwx" not in text
 
 
-def test_identity_card_prints_name_phone_website_and_links():
+def test_identity_card_prints_name_phone_and_link_labels():
+    """The card shows each link's label; the URL is the click target, not the text."""
     text = " ".join(_text(_compile(_example_data())).split())
-    for value in (IDENTITY["name"], IDENTITY["phone"], *LINKS):
+    for value in (IDENTITY["name"], IDENTITY["phone"], *(x["label"] for x in LINKS)):
         assert value in text, value
+    for link in LINKS:
+        assert link["url"] not in text, link["url"]
 
 
 def test_identity_card_omits_a_link_that_is_not_given():
     data = _example_data()
-    data["links"] = [x for x in LINKS if "scholar" not in x]
+    data["links"] = [x for x in LINKS if x["label"] != "Scholar"]
     text = " ".join(_text(_compile(data)).split())
+    assert "Scholar" not in text
     assert "scholar.example.org" not in text
     assert "None" not in text
     assert "null" not in text
@@ -217,13 +221,13 @@ def _link_targets(reader: PdfReader) -> set[str]:
 def test_identity_links_are_clickable_and_the_phone_is_not():
     targets = _link_targets(_compile(_example_data()))
     for link in LINKS:
-        assert f"https://{link}" in targets, link
+        assert f"https://{link['url']}" in targets, link["url"]
     assert not any(IDENTITY["phone"] in t for t in targets)
 
 
 def test_link_with_a_scheme_is_not_prefixed_twice():
     data = _example_data()
-    data["links"] = ["http://janedoe.example.org"]
+    data["links"] = [{"label": "Website", "url": "http://janedoe.example.org"}]
     assert "http://janedoe.example.org" in _link_targets(_compile(data))
 
 

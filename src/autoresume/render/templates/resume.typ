@@ -3,7 +3,7 @@
 // Every key must be present; null is allowed only for phone, topic and end. Optional: category_titles {category id: heading}, used for skill headings
 // (fallback: built-in languages/data titles, then the raw category id).
 // Overflow flows to a second page; the page-count check of P0.S12 catches it.
-// Keys: lang ("fr"|"en"), name, phone, links [string], headline,
+// Keys: lang ("fr"|"en"), name, phone, links [{label, url}], headline,
 // skills [{label, category}], education [{institution, degree, topic, start, end}],
 // experiences [{org, role, start, end, bullets}], projects [{name, bullets}].
 // Skills of category "soft" are never printed (they only tag bullets for selection).
@@ -63,7 +63,7 @@
 
 // A link is clickable; a value without a scheme ("github.com/you") gets https://.
 #let url-of(value) = if value.contains("://") { value } else { "https://" + value }
-#let link-line(value) = if value != none [#link(url-of(value))[#value] \ ]
+#let link-line(value) = if value != none [#link(url-of(value.url))[#value.label] \ ]
 // The phone stays plain text.
 #let text-line(value) = if value != none [#value \ ]
 
