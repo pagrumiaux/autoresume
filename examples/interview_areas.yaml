@@ -1,0 +1,15 @@
+# Areas the add-experience interview considers. Copy this file to
+# $AUTORESUME_DATA_DIR/interview_areas.yaml and edit it; delete the file to use the built-in default.
+- Context and problem (the business need, who was affected, what was broken or missing)
+- Your role and scope (what you owned, team size, decisions you made)
+- Data (sources, volume, quality issues, labelling, privacy constraints)
+- Method (approach chosen, alternatives rejected, key technical choices)
+- Infrastructure and tooling (compute, pipelines, orchestration, CI)
+- Deployment (how it shipped, serving, monitoring, rollout)
+- Evaluation (metrics, baselines, test sets, ablations)
+- Results and impact (ratios before and after, adoption, cost or time saved)
+- Reliability and safety (failure modes, guardrails, incident handling)
+- Collaboration (partner teams, stakeholders, cross-functional work)
+- Mentoring and leadership (people you guided, reviews, onboarding)
+- Visible outputs (papers, talks, demos, docs, open-source releases)
+- Tools and stack (languages, frameworks, libraries, services)
