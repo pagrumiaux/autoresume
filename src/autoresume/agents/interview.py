@@ -14,20 +14,18 @@ MAX_DRAFT_RETRIES = 2  # retries after the first attempt: 3 calls at most
 MAX_QUESTIONS = 8  # soft cap on interview questions
 
 DEFAULT_INTERVIEW_AREAS: list[str] = [
-    "context and problem (goal, why it was hard)",
-    "your role and scope (owned vs team, team size, lead or alone)",
-    "data (collection, labelling, volume, synthetic data, augmentation)",
-    "method (architectures, alternatives tried, what was new)",
-    "infrastructure and tooling (compute, pipelines, experiment tracking, CI/CD)",
-    "deployment (target platform, constraints like memory/latency/cost, optimizations and "
-    "their cost)",
-    "evaluation (metrics, baseline, test set, human evaluation, benchmark)",
-    "results and impact (gains over baseline, cost or latency saved, users, adoption)",
-    "reliability and safety (tests, monitoring, guardrails, security, cost limits)",
-    "collaboration (other teams, product, customer feedback)",
-    "mentoring and leadership (interns, students, roadmap)",
-    "visible outputs (papers, patents, open source, citations)",
-    "tools and stack (concrete technologies per achievement)",
+    "context and goal (organisation, why it mattered, what made it hard)",
+    "your role and scope (what you owned vs the team, team size, autonomy)",
+    "approach (methods, how you decided, alternatives considered)",
+    "tools and techniques (software, methods, frameworks, instruments)",
+    "inputs and resources (data, sources, materials, budget)",
+    "constraints (deadlines, budget, regulation, ambiguity)",
+    "deliverables (reports, products, campaigns, models, events)",
+    "results and impact (measurable outcomes, before/after, who benefited)",
+    "how success was measured (KPIs, feedback, audits, evaluation)",
+    "stakeholders and collaboration (clients, other teams, management)",
+    "leadership and mentoring (training, coordination, onboarding)",
+    "visible outputs and recognition (presentations, publications, awards)",
 ]
 
 
