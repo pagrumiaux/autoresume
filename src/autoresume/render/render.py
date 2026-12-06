@@ -16,6 +16,15 @@ ROOT = TEMPLATE.parent
 # (docs/decisions/2026-11-24-soft-skills-not-rendered.md).
 HIDDEN_CATEGORY = "soft"
 
+# Text shown for each profile link in the identity card (the URL is the click target).
+LINK_LABELS = {
+    "github": "GitHub",
+    "linkedin": "LinkedIn",
+    "scholar": "Scholar",
+    "spotify": "Spotify",
+    "website": "Website",
+}
+
 
 def sorted_bullets(bullets: list, chosen: list[str]) -> list:
     """Keep the bullets whose id is in `chosen`, in the order of `chosen`."""
@@ -52,7 +61,7 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
         if p.id in (archetype.projects or [])
     ]
     links = [
-        value
+        {"label": LINK_LABELS[key], "url": value}
         for key in archetype.profile_links or []
         if (value := getattr(bank.profile, key, None))
     ]
