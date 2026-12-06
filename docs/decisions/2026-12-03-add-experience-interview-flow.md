@@ -18,3 +18,6 @@ The command asks for the user's summary first, with no model call. `next_questio
 
 ## Consequences
 More calls per entry (about 4 to 8, see the call log). New skills and bullets enter the bank only on the user's save, as `2026-10-06-selection-over-generation.md` requires. The revise loop is a small first version of Phase 3's revise-until-done.
+
+## Amendment (2026-12-06)
+The command is now `autoresume add experience` and `autoresume add project` (Typer subcommands), not `add-experience`. Both share the interview logic; the prompt to `draft` names the expected entry type.

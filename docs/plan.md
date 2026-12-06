@@ -348,17 +348,20 @@ Each later phase is added here with `/jam` before it starts.
   - tests in `tests/bank/test_writer.py` cover each of the three insert places, comment keeping and the restore, on a copy of the fake bank in `tests/fixtures/`
 - notes: Keeping YAML comments may need `ruamel.yaml`; add it with `uv add` if so. `bank/writer.py` is agent-owned, like `loader.py`.
 
-### P1.S15 — `add-experience` command
-- goal: `autoresume add-experience` takes your summary, runs the questions, then drafts and revises the entry with you until you save it to the bank, so the bank grows without hand-editing YAML.
+### P1.S15 — `add experience` and `add project` commands
+- goal: `autoresume add experience` and `autoresume add project` take your summary, run the questions, then draft and revise the entry with you until you save it to the bank, so the bank grows without hand-editing YAML.
 - depends_on: [P1.S10, P1.S12, P1.S14]
-- touches: [src/autoresume/cli.py, tests/test_cli_add_experience.py]
+- touches: [src/autoresume/cli.py, tests/test_cli_add.py]
 - read_first: [docs/decisions/2026-12-03-add-experience-interview-flow.md#decision]
 - acceptance:
-  - the command first asks for your summary of the experience, with no model call, then loops on `next_question`: prints the question and reads your answer; the answer `done` ends the questions; on `ReadyToDraft` it shows the reason and asks `Draft now? [y/n]`, where `n` goes back to the questions
-  - it then calls `draft`, shows the entry and any new skills in FR and EN, and asks `[s]ave, [r]evise or [c]ancel`; `r` reads your feedback, adds it to the history and calls `draft` again, until you save or cancel
+  - `autoresume add --help` lists both `experience` and `project` subcommands
+  - the command first asks for your summary, with no model call, then loops on `next_question`: prints the question and reads your answer; the answer `done` ends the questions; on `ReadyToDraft` it shows the reason and asks `Draft now? [y/n]`, where `n` goes back to the questions
+  - before calling `draft`, the command adds a system message to the history naming the expected entry type (`Experience` or `Project`); the history passed to the fake `draft` in tests contains the type name
+  - it then shows the entry and any new skills in FR and EN, and asks `[s]ave, [r]evise or [c]ancel`; `r` reads your feedback, adds it to the history and calls `draft` again, until you save or cancel
+  - if the draft is a full entry whose type does not match the command, the command prints an error, appends it to the history and calls `draft` again; after 2 type mismatches the command exits non-zero; bullets-only drafts are always accepted
   - `s` calls the P1.S14 writer; if it raises, the command exits non-zero with the error
   - `c` writes nothing
-  - tests use Typer's `CliRunner` with scripted input (`done`, `y`, `n`, `s`, `r`, `c`) and replace `next_question`, `draft` and the writer with fakes, so they pass while P1.S13's tests are still xfail
+  - tests use Typer's `CliRunner` with scripted input and replace `next_question`, `draft` and the writer with fakes; tests cover `add experience`, `add project`, the type-mismatch retry and the mismatch cap, so they pass while P1.S13's tests are still xfail
 
 ### P1.Z — Cleanup
 - goal: Remove duplication and simplify the phase's agent-written code, with no change in behaviour.
@@ -371,10 +374,10 @@ Each later phase is added here with `/jam` before it starts.
 - notes: Deliberately does not wait for the [Human] code tasks; it leaves your code alone.
 
 ### P1.D — Docs
-- goal: README sections for `tailor` and `add-experience` with the OpenRouter setup, and a Phase 1 entry in the CHANGELOG.
+- goal: README sections for `tailor`, `add experience` and `add project` with the OpenRouter setup, and a Phase 1 entry in the CHANGELOG.
 - depends_on: [P1.S2, P1.S3, P1.S5, P1.S7, P1.S9, P1.S10, P1.S12, P1.S14, P1.S15]
 - touches: [README.md, CHANGELOG.md]
 - acceptance:
-  - README covers setting OPENROUTER_API_KEY, `autoresume tailor` and `autoresume add-experience`, and where the call log is written
+  - README covers setting OPENROUTER_API_KEY, `autoresume tailor`, `autoresume add experience` and `autoresume add project`, and where the call log is written
   - CHANGELOG has a Phase 1 entry
 - agent: docs-writer
