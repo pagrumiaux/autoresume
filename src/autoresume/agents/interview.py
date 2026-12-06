@@ -154,6 +154,10 @@ _SYSTEM_PROMPT = dedent(
       latency by 30%?"). Bullets must be verified, so the facts have to come from you.
     - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since
       that's another step's job.
+    - The skills in <bank> are what the user knows, not what they used in this job. Never ask
+      whether the user knows a skill. Do ask which tools and methods they used for each achievement,
+      since each bullet is tagged with them. You may offer bank skills as options for tools (for 
+      example "PyTorch or TensorFlow?"), but never suggest results, figures or achievements for the user to confirm.
 
     Output, a JSON object that follows the provided JSON schema, with these meanings:
     - `kind`: must be `question` or `ready`;
