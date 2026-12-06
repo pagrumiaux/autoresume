@@ -81,7 +81,6 @@ def _draft(*replies: str, history: list[dict[str, Any]] | None = None) -> tuple[
 # --- next_question ---
 
 
-@NOT_YET
 def test_next_question_returns_a_question() -> None:
     """A model reply of kind `question` comes back as a `Question`, in one call."""
     client = FakeLLMClient([json.dumps({"kind": "question", "text": "What was the team size?"})])
@@ -92,7 +91,6 @@ def test_next_question_returns_a_question() -> None:
     assert SUMMARY in _request_text(client.requests[0])
 
 
-@NOT_YET
 def test_next_question_returns_ready_to_draft_when_model_has_enough() -> None:
     """A model reply of kind `ready` comes back as a `ReadyToDraft` carrying the reason."""
     client = FakeLLMClient([json.dumps({"kind": "ready", "reason": "I know enough."})])
