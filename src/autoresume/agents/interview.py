@@ -11,6 +11,24 @@ from autoresume.bank import Bank
 from autoresume.bank.schema import Bullet, Experience, Project, Skill
 
 MAX_DRAFT_RETRIES = 2  # retries after the first attempt: 3 calls at most
+MAX_QUESTIONS = 8  # soft cap on interview questions
+
+DEFAULT_INTERVIEW_AREAS: list[str] = [
+    "context and problem (goal, why it was hard)",
+    "your role and scope (owned vs team, team size, lead or alone)",
+    "data (collection, labelling, volume, synthetic data, augmentation)",
+    "method (architectures, alternatives tried, what was new)",
+    "infrastructure and tooling (compute, pipelines, experiment tracking, CI/CD)",
+    "deployment (target platform, constraints like memory/latency/cost, optimizations and "
+    "their cost)",
+    "evaluation (metrics, baseline, test set, human evaluation, benchmark)",
+    "results and impact (gains over baseline, cost or latency saved, users, adoption)",
+    "reliability and safety (tests, monitoring, guardrails, security, cost limits)",
+    "collaboration (other teams, product, customer feedback)",
+    "mentoring and leadership (interns, students, roadmap)",
+    "visible outputs (papers, patents, open source, citations)",
+    "tools and stack (concrete technologies per achievement)",
+]
 
 
 class InterviewError(RuntimeError):
@@ -51,6 +69,8 @@ def next_question(
     bank: Bank,
     client: Any,
     model: str,
+    *,
+    areas: list[str] | None = None,
 ) -> Question | ReadyToDraft:
     """Ask the next question about the job being discussed, or say it has enough.
 
@@ -63,21 +83,24 @@ def next_question(
       what it already knows) and `history`;
     - the model answers JSON: `{"kind": "question", "text": "..."}` gives `Question(text)`;
       `{"kind": "ready", "reason": "..."}` gives `ReadyToDraft(reason)`;
-    - the model only proposes to stop; the caller (the CLI) lets the user decide.
+    - the model only proposes to stop; the caller (the CLI) lets the user decide;
+    - `areas` lists the topics to consider; they come from an optional user file loaded by the
+      caller (task Q-interview-areas); None means `DEFAULT_INTERVIEW_AREAS`.
     """
     formatted_bank = _format_bank(bank)
+    asked = sum(1 for message in history if message["role"] == "assistant")
     messages = [
-        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "system", "content": _system_prompt(asked, areas or DEFAULT_INTERVIEW_AREAS)},
         {"role": "user", "content": f"<bank>\n{formatted_bank}\n</bank>"},
     ]
-    messages += history # add the chat history to the messages
+    messages += history  # add the chat history to the messages
 
     response = client.complete(
-                messages,
-                model=model,
-                step="interview_question",
-                json_schema=_NextQuestionSchema.model_json_schema(),
-            )
+        messages,
+        model=model,
+        step="interview_question",
+        json_schema=_NextQuestionSchema.model_json_schema(),
+    )
 
     try:
         next_question = _NextQuestionSchema.model_validate_json(response.text)
@@ -89,27 +112,50 @@ def next_question(
             raise InterviewError(f"model returned unknown kind: {next_question.kind}")
     except Exception as exc:
         raise InterviewError(f"model never produced a valid question: {exc}") from exc
-    
+
+
+def _system_prompt(asked: int, areas: list[str]) -> str:
+    """Build the system prompt with the question count so far, the cap and the areas."""
+    return _SYSTEM_PROMPT.format(
+        asked=asked,
+        max_questions=MAX_QUESTIONS,
+        areas="\n".join(f"- {area}" for area in areas),
+    )
+
 
 _SYSTEM_PROMPT = dedent(
     """\
-    You are interviewing the user about a past job experience or a personal project in order to gather information to generate 
-    a new bank entry and corresponding bullets.
+    You are interviewing the user about a past job experience or a personal project in order to
+    gather information to generate a new bank entry and corresponding bullets.
 
-    The first message holds bank> (existing job experiences, projects and skills); then come the user's summary and the interview so far (your questions, their answers).
+    The first user message holds <bank> (existing job experiences, projects and skills); then come
+    the user's summary and the interview so far (your questions as assistant turns, the user's
+    answers).
+
+    Areas to consider (a lens, not a checklist: pick the ones that matter for this job, skip the
+    others):
+    {areas}
 
     Rules:
-    - The goal is to gather enough information to draft a new bank entry about the job experience or project.
-    - You must ask one question at a time, about the job experience or project, to get more information to draft a new bank entry.
-    - The questions can be about the job's context, responsibilities, achievements, or any other relevant details.
-    - You can ask questions about topics that are not in the summary, if you think they are relevant to the job experience or project.
-    - When you think you have enough information about the job, and that no important area around the job experience or project is missing, you answer ready with a reason why you think you have enough information to draft a new bank entry.
-    - If the summary is about an experience or project already in the bank, its existing bullets count as
-    known. Ask only about achievements those bullets don't cover.
+    - The goal is to gather enough information to draft a new bank entry about the job experience
+      or project.
+    - You must ask one question at a time, about the job experience or project, to get more
+      information to draft a new bank entry.
+    - The questions can be about the job's context, responsibilities, achievements, or any other
+      relevant details.
+    - You can ask questions about topics that are not in the summary, if you think they are
+      relevant to the job experience or project.
+    - Propose `ready` when every area that matters for this job has enough for a verifiable
+      bullet, with a reason why you think you have enough information to draft a new bank entry.
+      Questions asked so far: {asked} of {max_questions}; when the count reaches the cap, answer
+      `ready`.
+    - If the summary is about an experience or project already in the bank, its existing bullets
+      count as known. Ask only about achievements those bullets don't cover.
     - If it's unclear whether it's the same job, the first question confirms which one.
-    - No leading questions: never suggest a figure or a result for you to confirm ("did it cut latency by
-    30%?"). Bullets must be verified, so the facts have to come from you.
-    - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since that's another step job.
+    - No leading questions: never suggest a figure or a result for you to confirm ("did it cut
+      latency by 30%?"). Bullets must be verified, so the facts have to come from you.
+    - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since
+      that's another step's job.
 
     Output, a JSON object that follows the provided JSON schema, with these meanings:
     - `kind`: must be `question` or `ready`;
@@ -119,6 +165,7 @@ _SYSTEM_PROMPT = dedent(
     Answer with the JSON object only.
     """
 )
+
 
 class _NextQuestionSchema(BaseModel):
     kind: Literal["question", "ready"]
