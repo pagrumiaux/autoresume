@@ -46,4 +46,4 @@ def test_example_file_loads(tmp_path: Path) -> None:
     (tmp_path / "interview_areas.yaml").write_text(EXAMPLE.read_text(encoding="utf-8"))
     areas = load_interview_areas(tmp_path)
     assert areas is not None
-    assert len(areas) == 13
+    assert len(areas) == 12
