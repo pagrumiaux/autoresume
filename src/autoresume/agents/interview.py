@@ -1,10 +1,12 @@
 """The add-experience interview: ask questions, then draft a bank entry (user-owned core)."""
 
 from dataclasses import dataclass
-from typing import Any
+from textwrap import dedent
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from autoresume.agents.tailor import _format_bank
 from autoresume.bank import Bank
 from autoresume.bank.schema import Bullet, Experience, Project, Skill
 
@@ -63,8 +65,65 @@ def next_question(
       `{"kind": "ready", "reason": "..."}` gives `ReadyToDraft(reason)`;
     - the model only proposes to stop; the caller (the CLI) lets the user decide.
     """
-    # TODO(PA): implement
-    raise NotImplementedError
+    formatted_bank = _format_bank(bank)
+    messages = [
+        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "user", "content": f"<bank>\n{formatted_bank}\n</bank>"},
+    ]
+    messages += history # add the chat history to the messages
+
+    response = client.complete(
+                messages,
+                model=model,
+                step="interview_question",
+                json_schema=_NextQuestionSchema.model_json_schema(),
+            )
+
+    try:
+        next_question = _NextQuestionSchema.model_validate_json(response.text)
+        if next_question.kind == "question":
+            return Question(text=next_question.text)
+        elif next_question.kind == "ready":
+            return ReadyToDraft(reason=next_question.reason)
+        else:
+            raise InterviewError(f"model returned unknown kind: {next_question.kind}")
+    except Exception as exc:
+        raise InterviewError(f"model never produced a valid question: {exc}") from exc
+    
+
+_SYSTEM_PROMPT = dedent(
+    """\
+    You are interviewing the user about a past job experience or a personal project in order to gather information to generate 
+    a new bank entry and corresponding bullets.
+
+    The first message holds bank> (existing job experiences, projects and skills); then come the user's summary and the interview so far (your questions, their answers).
+
+    Rules:
+    - The goal is to gather enough information to draft a new bank entry about the job experience or project.
+    - You must ask one question at a time, about the job experience or project, to get more information to draft a new bank entry.
+    - The questions can be about the job's context, responsibilities, achievements, or any other relevant details.
+    - You can ask questions about topics that are not in the summary, if you think they are relevant to the job experience or project.
+    - When you think you have enough information about the job, and that no important area around the job experience or project is missing, you answer ready with a reason why you think you have enough information to draft a new bank entry.
+    - If the summary is about an experience or project already in the bank, its existing bullets count as
+    known. Ask only about achievements those bullets don't cover.
+    - If it's unclear whether it's the same job, the first question confirms which one.
+    - No leading questions: never suggest a figure or a result for you to confirm ("did it cut latency by
+    30%?"). Bullets must be verified, so the facts have to come from you.
+    - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since that's another step job.
+
+    Output, a JSON object that follows the provided JSON schema, with these meanings:
+    - `kind`: must be `question` or `ready`;
+    - `text`: the question to ask the user if `kind` is `question`;
+    - `reason`: why you think you know enough if `kind` is `ready`.
+
+    Answer with the JSON object only.
+    """
+)
+
+class _NextQuestionSchema(BaseModel):
+    kind: Literal["question", "ready"]
+    text: str | None = None
+    reason: str | None = None
 
 
 def draft(
