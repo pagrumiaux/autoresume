@@ -217,9 +217,10 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
     )
 
 
-def _next_question_system_prompt(asked: int, areas: list[str]) -> str:
-    """Build the system prompt with the round count so far, the cap and the areas."""
+def _next_question_system_prompt(asked: int, areas: list[str], kind: str) -> str:
+    """Build the system prompt: round count, cap, areas and entry type."""
     return _NEXT_QUESTION_SYSTEM_PROMPT.format(
+        kind=kind,
         asked=asked,
         max_rounds=MAX_ROUNDS,
         areas="\n".join(f"- {area}" for area in areas),
@@ -257,8 +258,11 @@ _NEXT_QUESTION_SYSTEM_PROMPT = dedent(
     - If it's unclear whether it's the same job, the first question confirms which one.
     - No leading questions: never suggest a figure or a result for the user to confirm ("did it cut
       latency by 30%?"). Bullets must be verified, so the facts have to come from the user.
-    - For a new experience, make sure org, role and start/end dates are known, asking if they are
-      not. For a new project, only its name is needed (no org, role or dates).
+    - The entry type is: {kind}. For an experience, make sure org, role and start/end dates are
+      known, asking if they are not. For a project, only its name is needed: never ask dates, org
+      or role.
+    - Never re-ask a topic the user already answered. If the user declines or says they don't
+      remember, drop that topic and don't carry it into the draft.
     - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since
       that's another step's job.
     - The skills in <bank> are what the user knows, not what they used in this job. Never ask
@@ -290,6 +294,7 @@ def next_question(
     model: str,
     *,
     areas: list[str] | None = None,
+    kind: Literal["experience", "project"] = "experience",
 ) -> Question | ReadyToDraft:
     """Ask the next question about the job being discussed, or say it has enough.
 
@@ -305,14 +310,18 @@ def next_question(
       `{"kind": "ready", "reason": "..."}` gives `ReadyToDraft(reason)`;
     - the model only proposes to stop; the caller (the CLI) lets the user decide;
     - `areas` lists the topics to consider; they come from an optional user file loaded by the
-      caller (task Q-interview-areas); None means `DEFAULT_INTERVIEW_AREAS`.
+      caller (task Q-interview-areas); None means `DEFAULT_INTERVIEW_AREAS`;
+    - `kind` is the entry type being added; the prompt states it (a project is never asked dates);
+    - once `MAX_ROUNDS` rounds are asked, return `ReadyToDraft` without calling the model.
     """
-    formatted_bank = _format_bank(bank)
     asked = sum(1 for message in history if message["role"] == "assistant")
+    if asked >= MAX_ROUNDS:
+        return ReadyToDraft(reason=f"Round cap reached ({asked} of {MAX_ROUNDS}).")
+    formatted_bank = _format_bank(bank)
     messages = [
         {
             "role": "system",
-            "content": _next_question_system_prompt(asked, areas or DEFAULT_INTERVIEW_AREAS),
+            "content": _next_question_system_prompt(asked, areas or DEFAULT_INTERVIEW_AREAS, kind),
         },
         {"role": "user", "content": f"<bank>\n{formatted_bank}\n</bank>"},
     ]

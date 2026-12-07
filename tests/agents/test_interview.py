@@ -14,6 +14,7 @@ import pytest
 
 from autoresume.agents.interview import (
     MAX_DRAFT_RETRIES,
+    MAX_ROUNDS,
     Draft,
     InterviewError,
     Question,
@@ -102,6 +103,35 @@ def test_next_question_rejects_a_ready_reply_without_reason() -> None:
     client = FakeLLMClient([json.dumps({"kind": "ready"})])
     with pytest.raises(InterviewError):
         next_question(HISTORY, _bank(), client, "fake-model")
+
+
+def test_next_question_stops_at_the_round_cap_without_calling_the_model() -> None:
+    """With MAX_ROUNDS rounds already asked, return `ReadyToDraft` and never call the client."""
+
+    class _NoCallClient:
+        def complete(self, *args: Any, **kwargs: Any) -> Any:
+            raise AssertionError("the model must not be called past the cap")
+
+    history = list(HISTORY)
+    for i in range(MAX_ROUNDS):
+        history += [
+            {"role": "assistant", "content": f"Q{i}?"},
+            {"role": "user", "content": f"A{i}"},
+        ]
+    result = next_question(history, _bank(), _NoCallClient(), "fake-model")
+    assert isinstance(result, ReadyToDraft)
+    assert "cap" in result.reason
+
+
+@pytest.mark.parametrize("kind", ["experience", "project"])
+def test_next_question_prompt_states_the_entry_type(kind: str) -> None:
+    """`kind` reaches the prompt, with the no-dates rule and the no-re-asking rule."""
+    client = FakeLLMClient([json.dumps({"kind": "question", "text": "Q?"})])
+    next_question(HISTORY, _bank(), client, "fake-model", kind=kind)  # type: ignore[arg-type]
+    text = _request_text(client.requests[0])
+    assert f"The entry type is: {kind}" in text
+    assert "never ask dates" in text
+    assert "Never re-ask a topic" in text
 
 
 # --- draft: valid ---

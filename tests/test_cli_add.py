@@ -37,7 +37,8 @@ def fakes(monkeypatch):
     monkeypatch.setattr(cli, "_make_client", lambda: object())
     state = {"steps": [], "drafts": [], "histories": [], "saved": [], "save_error": None}
 
-    def fake_next(history, bank, client, model, *, areas=None):
+    def fake_next(history, bank, client, model, *, areas=None, kind=None):
+        state.setdefault("kinds", []).append(kind)
         return state["steps"].pop(0)
 
     def fake_draft(history, bank, client, model):
@@ -57,6 +58,13 @@ def fakes(monkeypatch):
 
 def _run(cmd, text):
     return runner.invoke(cli.app, ["add", cmd], input=text)
+
+
+def test_add_passes_kind(fakes):
+    fakes["steps"] = [ReadyToDraft("enough")]
+    fakes["drafts"] = [PROJ]
+    _run("project", "summary\n\ny\ny\n")
+    assert fakes["kinds"] == ["project"]
 
 
 def test_help_lists_both():

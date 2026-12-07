@@ -214,7 +214,9 @@ def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
     history: list[dict] = [{"role": "user", "content": _read_text("Summary")}]
     try:
         while True:
-            step = next_question(history, loaded, client, model, areas=areas)
+            step = next_question(
+                history, loaded, client, model, areas=areas, kind=kind.__name__.lower()
+            )
             if isinstance(step, ReadyToDraft):
                 typer.echo(f"Ready to draft: {step.reason}")
                 if _ask_choice("Draft now? [y/n]", "yn") == "y":
