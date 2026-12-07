@@ -8,6 +8,7 @@ dependencies = [
     "pydantic>=2",
     "pypdf",
     "pyyaml",
+    "ruamel-yaml>=0.19.1",
     "typer",
     "typst",
 ]
