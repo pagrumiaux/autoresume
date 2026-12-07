@@ -211,6 +211,7 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
             education=bank.education,
         )
 
+
 def _next_question_system_prompt(asked: int, areas: list[str]) -> str:
     """Build the system prompt with the question count so far, the cap and the areas."""
     return _NEXT_QUESTION_SYSTEM_PROMPT.format(
@@ -268,6 +269,7 @@ _NEXT_QUESTION_SYSTEM_PROMPT = dedent(
     """
 )
 
+
 class _NextQuestionSchema(BaseModel):
     kind: Literal["question", "ready"]
     text: str | None = None
@@ -300,8 +302,10 @@ def next_question(
     formatted_bank = _format_bank(bank)
     asked = sum(1 for message in history if message["role"] == "assistant")
     messages = [
-        {"role": "system", "content": _next_question_system_prompt(asked, areas or 
-                                                                   DEFAULT_INTERVIEW_AREAS)},
+        {
+            "role": "system",
+            "content": _next_question_system_prompt(asked, areas or DEFAULT_INTERVIEW_AREAS),
+        },
         {"role": "user", "content": f"<bank>\n{formatted_bank}\n</bank>"},
     ]
     messages += history  # add the chat history to the messages
@@ -369,6 +373,7 @@ _DRAFT_SYSTEM_PROMPT = dedent(
     """
 )
 
+
 def draft(
     history: list[dict[str, Any]],
     bank: Bank,
@@ -429,4 +434,3 @@ def draft(
 
     assert last_error is not None  # the loop runs at least once
     raise InterviewError(f"model never produced a valid draft: {last_error}") from last_error
-
