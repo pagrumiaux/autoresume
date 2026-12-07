@@ -10,8 +10,18 @@ from typing import Annotated, NoReturn
 
 import typer
 
+from autoresume.agents.interview import (
+    Draft,
+    InterviewError,
+    ReadyToDraft,
+    draft,
+    next_question,
+)
+from autoresume.agents.interview_areas import InterviewAreasError, load_interview_areas
 from autoresume.agents.tailor import TailoringError, tailor
 from autoresume.bank.loader import BankLoadError, load_bank
+from autoresume.bank.schema import Experience, Project
+from autoresume.bank.writer import write_draft
 from autoresume.llm.client import LLMClient, LLMResult
 from autoresume.render.render import render as render_pdf
 from autoresume.render.tailored import render_decision
@@ -133,3 +143,129 @@ def tailor_command(
     if pages != 1:
         _fail(f"Resume is {pages} pages, expected 1. Files kept in {folder}")
     typer.echo(f"Wrote {folder}")
+
+
+add_app = typer.Typer(help="Grow the experience bank through an interview.", no_args_is_help=True)
+app.add_typer(add_app, name="add")
+
+MAX_TYPE_MISMATCHES = 2
+
+
+def _show_draft(draft_: Draft) -> None:
+    """Print the draft entry and its new skills, in FR and EN."""
+    entry = draft_.entry
+    if isinstance(entry, list):
+        typer.echo(f"New bullets for {draft_.parent_id}:")
+        bullets = entry
+    else:
+        if isinstance(entry, Experience):
+            typer.echo(f"Experience {entry.id}: {entry.org}")
+            typer.echo(f"  FR: {entry.role.fr}")
+            typer.echo(f"  EN: {entry.role.en}")
+            typer.echo(f"  {entry.start} -> {entry.end or 'ongoing'}")
+        else:
+            typer.echo(f"Project {entry.id}: {entry.name}")
+        bullets = entry.bullets
+    for bullet in bullets:
+        typer.echo(f"- {bullet.id} [{', '.join(bullet.tags)}]")
+        typer.echo(f"    FR: {bullet.text.fr}")
+        typer.echo(f"    EN: {bullet.text.en}")
+    if draft_.new_skills:
+        typer.echo("New skills:")
+        for skill in draft_.new_skills:
+            typer.echo(
+                f"- {skill.id} ({skill.category}): FR {skill.label.fr} | EN {skill.label.en}"
+            )
+
+
+def _ask_choice(prompt: str, choices: str) -> str:
+    """Prompt until the answer's first letter is one of `choices`."""
+    while True:
+        answer = typer.prompt(prompt).strip().lower()[:1]
+        if answer and answer in choices:
+            return answer
+
+
+def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
+    """Run the interview for one entry type, then draft, revise and save."""
+    env = os.environ.get("AUTORESUME_DATA_DIR")
+    if not env:
+        _fail("AUTORESUME_DATA_DIR is not set.")
+    data_dir = Path(env)
+    try:
+        loaded, _ = load_bank(data_dir)
+        areas = load_interview_areas(data_dir)
+    except (BankLoadError, InterviewAreasError) as exc:
+        _fail(f"Invalid data: {exc}")
+    client = _make_client()
+
+    history: list[dict] = [{"role": "user", "content": typer.prompt("Summary").strip()}]
+    try:
+        while True:
+            step = next_question(history, loaded, client, model, areas=areas)
+            if isinstance(step, ReadyToDraft):
+                typer.echo(f"Ready to draft: {step.reason}")
+                if _ask_choice("Draft now? [y/n]", "yn") == "y":
+                    break
+                continue
+            typer.echo(step.text)
+            answer = typer.prompt("Answer").strip()
+            if answer.lower() == "done":
+                break
+            history.append({"role": "assistant", "content": step.text})
+            history.append({"role": "user", "content": answer})
+
+        history.append(
+            {
+                "role": "system",
+                "content": f"The draft entry must be a new {kind.__name__}, or bullets only.",
+            }
+        )
+        mismatches = 0
+        while True:
+            result = draft(history, loaded, client, model)
+            if not isinstance(result.entry, list) and not isinstance(result.entry, kind):
+                mismatches += 1
+                message = (
+                    f"Wrong entry type: got {type(result.entry).__name__}, "
+                    f"expected {kind.__name__}."
+                )
+                typer.echo(message, err=True)
+                if mismatches >= MAX_TYPE_MISMATCHES:
+                    _fail("The model keeps drafting the wrong entry type.")
+                history.append({"role": "assistant", "content": result.model_dump_json()})
+                history.append({"role": "user", "content": message})
+                continue
+            _show_draft(result)
+            choice = _ask_choice("[s]ave, [r]evise or [c]ancel", "src")
+            if choice == "c":
+                typer.echo("Cancelled, nothing written.")
+                return
+            if choice == "s":
+                try:
+                    write_draft(data_dir, result)
+                except Exception as exc:
+                    _fail(f"Could not save the draft: {exc}")
+                typer.echo(f"Saved to {data_dir / 'bank.yaml'}")
+                return
+            feedback = typer.prompt("Feedback").strip()
+            history.append({"role": "assistant", "content": result.model_dump_json()})
+            history.append({"role": "user", "content": feedback})
+    except InterviewError as exc:
+        _fail(f"Interview failed: {exc}")
+
+
+@add_app.command(name="experience")
+def add_experience(
+    model: Annotated[str, typer.Option(help="Model id.")] = DEFAULT_MODEL,
+) -> None:
+    """Interview you about a job and add it (or new bullets for it) to the bank."""
+    _add_interview(Experience, model)
+
+
+@add_app.command(name="project")
+def add_project(
+    model: Annotated[str, typer.Option(help="Model id.")] = DEFAULT_MODEL,
+) -> None:
+    """Interview you about a project and add it (or new bullets for it) to the bank."""
+    _add_interview(Project, model)
