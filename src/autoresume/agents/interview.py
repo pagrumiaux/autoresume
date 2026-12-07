@@ -11,7 +11,7 @@ from autoresume.bank import Bank
 from autoresume.bank.schema import Bullet, Experience, Project, Skill
 
 MAX_DRAFT_RETRIES = 2  # retries after the first attempt: 3 calls at most
-MAX_QUESTIONS = 8  # soft cap on interview questions
+MAX_ROUNDS = 4  # soft cap on interview rounds (each round has 1 to 3 questions)
 
 DEFAULT_INTERVIEW_AREAS: list[str] = [
     "context and goal (organisation, why it mattered, what made it hard)",
@@ -218,10 +218,10 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
 
 
 def _next_question_system_prompt(asked: int, areas: list[str]) -> str:
-    """Build the system prompt with the question count so far, the cap and the areas."""
+    """Build the system prompt with the round count so far, the cap and the areas."""
     return _NEXT_QUESTION_SYSTEM_PROMPT.format(
         asked=asked,
-        max_questions=MAX_QUESTIONS,
+        max_rounds=MAX_ROUNDS,
         areas="\n".join(f"- {area}" for area in areas),
     )
 
@@ -242,23 +242,23 @@ _NEXT_QUESTION_SYSTEM_PROMPT = dedent(
     Rules:
     - The goal is to gather enough information to draft a new bank entry about the job experience
       or project.
-    - You must ask one question at a time, about the job experience or project, to get more
-      information to draft a new bank entry.
+    - Each round, ask 1 to 3 related questions, about the job experience or project, to get more
+      information to draft a new bank entry. You choose how many: fewer when one is enough, more
+      when a few belong together. If there is more than one, number them (1., 2., 3.) in `text`.
     - The questions can be about the job's context, responsibilities, achievements, or any other
       relevant details.
     - You can ask questions about topics that are not in the summary, if you think they are
       relevant to the job experience or project.
     - Propose `ready` when every area that matters for this job has enough for a verifiable
       bullet, with a reason why you think you have enough information to draft a new bank entry.
-      Questions asked so far: {asked} of {max_questions}; when the count reaches the cap, answer
-      `ready`.
+      Rounds so far: {asked} of {max_rounds}; when the count reaches the cap, answer `ready`.
     - If the summary is about an experience or project already in the bank, its existing bullets
       count as known. Ask only about achievements those bullets don't cover.
     - If it's unclear whether it's the same job, the first question confirms which one.
     - No leading questions: never suggest a figure or a result for the user to confirm ("did it cut
       latency by 30%?"). Bullets must be verified, so the facts have to come from the user.
-    - For a new experience or project, make sure org, role and start/end dates (and for a project
-      its name) are known, asking if they are not.
+    - For a new experience, make sure org, role and start/end dates are known, asking if they are
+      not. For a new project, only its name is needed (no org, role or dates).
     - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since
       that's another step's job.
     - The skills in <bank> are what the user knows, not what they used in this job. Never ask
@@ -269,7 +269,7 @@ _NEXT_QUESTION_SYSTEM_PROMPT = dedent(
 
     Output, a JSON object that follows the provided JSON schema, with these meanings:
     - `kind`: must be `question` or `ready`;
-    - `text`: the question to ask the user if `kind` is `question`;
+    - `text`: the 1 to 3 questions to ask the user if `kind` is `question`;
     - `reason`: why you think you know enough if `kind` is `ready`.
 
     Answer with the JSON object only.
@@ -297,7 +297,8 @@ def next_question(
 
     - `history` is the chat so far, as `{"role": "user" | "assistant", "content": str}` dicts; it
       always starts with the user's summary, then alternates (question, answer);
-    - one request: `client.complete(messages, model=model, step="interview_question",
+    - one request per round (1 to 3 questions in `text`): `client.complete(messages, model=model,
+      step="interview_question",
       json_schema=...)`; the messages hold the instructions, the bank (so the model does not ask
       what it already knows) and `history`;
     - the model answers JSON: `{"kind": "question", "text": "..."}` gives `Question(text)`;
@@ -364,8 +365,9 @@ _DRAFT_SYSTEM_PROMPT = dedent(
       globex-pipeline).
     - Tags: each bullet tags the skills it uses. Prefer bank skills, and create a skill only if none
       fits, in an existing category.
-    - Org, role and dates: take them only from the user's words, dates written as YYYY-MM-DD. If
-      the user gave only a month or a year, use the first day of it. Never invent them.
+    - Org, role and dates (new experience only; a project has just an id, a name and bullets): take
+      them only from the user's words, dates written as YYYY-MM-DD. If the user gave only a month
+      or a year, use the first day of it. Never invent them.
     - How many bullets: 3 to 6, the strongest ones.
     - Revising: if the history ends with feedback on the previous draft (the last assistant 
       message), apply only what the feedback asks and keep everything else identical, ids included.

@@ -68,7 +68,7 @@ def test_add_experience_save(fakes):
     fakes["steps"] = [ReadyToDraft("enough"), Question("Q1?")]
     fakes["drafts"] = [EXP]
     # "n" goes back to the questions; "done" ends them
-    result = _run("experience", "my summary\nn\ndone\ns\n")
+    result = _run("experience", "my summary\n\nn\ndone\n\ns\n")
     assert result.exit_code == 0, result.output
     assert "Q1?" in result.output and "Draft now? [y/n]" in result.output
     assert fakes["saved"] == [EXP]
@@ -80,7 +80,7 @@ def test_add_experience_save(fakes):
 def test_add_project_revise_then_save(fakes):
     fakes["steps"] = [ReadyToDraft("ok")]
     fakes["drafts"] = [PROJ, PROJ]
-    result = _run("project", "sum\ny\nr\nshorter\ns\n")
+    result = _run("project", "sum\n\ny\nr\nshorter\n\ns\n")
     assert result.exit_code == 0, result.output
     assert fakes["histories"][1][-1] == {"role": "user", "content": "shorter"}
     assert "Project" in fakes["histories"][0][-1]["content"]
@@ -90,7 +90,7 @@ def test_add_project_revise_then_save(fakes):
 def test_cancel_writes_nothing(fakes):
     fakes["steps"] = [ReadyToDraft("ok")]
     fakes["drafts"] = [PROJ]
-    result = _run("project", "sum\ny\nc\n")
+    result = _run("project", "sum\n\ny\nc\n")
     assert result.exit_code == 0
     assert fakes["saved"] == []
 
@@ -98,7 +98,7 @@ def test_cancel_writes_nothing(fakes):
 def test_type_mismatch_retry(fakes):
     fakes["steps"] = [ReadyToDraft("ok")]
     fakes["drafts"] = [EXP, PROJ]
-    result = _run("project", "sum\ny\ns\n")
+    result = _run("project", "sum\n\ny\ns\n")
     assert result.exit_code == 0, result.output
     assert "Wrong entry type" in fakes["histories"][1][-1]["content"]
     assert fakes["saved"] == [PROJ]
@@ -107,7 +107,7 @@ def test_type_mismatch_retry(fakes):
 def test_type_mismatch_cap(fakes):
     fakes["steps"] = [ReadyToDraft("ok")]
     fakes["drafts"] = [EXP, EXP, PROJ]
-    result = _run("project", "sum\ny\ns\n")
+    result = _run("project", "sum\n\ny\ns\n")
     assert result.exit_code != 0
     assert fakes["saved"] == []
 
@@ -115,7 +115,7 @@ def test_type_mismatch_cap(fakes):
 def test_bullets_only_always_accepted(fakes):
     fakes["steps"] = [ReadyToDraft("ok")]
     fakes["drafts"] = [BULLETS]
-    result = _run("project", "sum\ny\ns\n")
+    result = _run("project", "sum\n\ny\ns\n")
     assert result.exit_code == 0, result.output
     assert fakes["saved"] == [BULLETS]
 
@@ -124,6 +124,43 @@ def test_writer_error_exits_nonzero(fakes):
     fakes["steps"] = [ReadyToDraft("ok")]
     fakes["drafts"] = [PROJ]
     fakes["save_error"] = ValueError("boom")
-    result = _run("project", "sum\ny\ns\n")
+    result = _run("project", "sum\n\ny\ns\n")
     assert result.exit_code != 0
     assert "boom" in result.output
+
+
+def test_multiline_answer_summary_and_feedback(fakes):
+    fakes["steps"] = [Question("1. a? 2. b?"), ReadyToDraft("ok")]
+    fakes["drafts"] = [PROJ, PROJ]
+    text = "line1\nline2\n\nans1\nans2\n\ny\nr\nfb1\nfb2\n\ns\n"
+    result = _run("project", text)
+    assert result.exit_code == 0, result.output
+    first = fakes["histories"][0]
+    assert first[0]["content"] == "line1\nline2"
+    assert first[2] == {"role": "user", "content": "ans1\nans2"}
+    assert fakes["histories"][1][-1]["content"] == "fb1\nfb2"
+
+
+def test_done_alone_ends_questions(fakes):
+    fakes["steps"] = [Question("Q?")]
+    fakes["drafts"] = [PROJ]
+    result = _run("project", "sum\n\ndone\n\ns\n")
+    assert result.exit_code == 0, result.output
+    assert [m["role"] for m in fakes["histories"][0]] == ["user", "system"]
+
+
+def test_done_inside_longer_answer_is_not_done(fakes):
+    fakes["steps"] = [Question("Q?"), ReadyToDraft("ok")]
+    fakes["drafts"] = [PROJ]
+    result = _run("project", "sum\n\ndone\nit works\n\ny\ns\n")
+    assert result.exit_code == 0, result.output
+    assert fakes["histories"][0][2]["content"] == "done\nit works"
+
+
+def test_empty_input_asks_again(fakes):
+    fakes["steps"] = [Question("Q?"), ReadyToDraft("ok")]
+    fakes["drafts"] = [PROJ]
+    result = _run("project", "\n\nsum\n\n\n\nans\n\ny\ns\n")
+    assert result.exit_code == 0, result.output
+    assert fakes["histories"][0][0]["content"] == "sum"
+    assert fakes["histories"][0][2]["content"] == "ans"
