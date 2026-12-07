@@ -6,11 +6,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, Literal, NoReturn
 
 import typer
 
 from autoresume.agents.interview import (
+    MAX_ROUNDS,
     Draft,
     InterviewError,
     ReadyToDraft,
@@ -210,13 +211,18 @@ def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
     except (BankLoadError, InterviewAreasError) as exc:
         _fail(f"Invalid data: {exc}")
     client = _make_client()
+    entry_type: Literal["experience", "project"] = "experience" if kind is Experience else "project"
 
     history: list[dict] = [{"role": "user", "content": _read_text("Summary")}]
     try:
         while True:
-            step = next_question(history, loaded, client, model, areas=areas)
+            step = next_question(history, loaded, client, model, areas=areas, kind=entry_type)
             if isinstance(step, ReadyToDraft):
                 typer.echo(f"Ready to draft: {step.reason}")
+                rounds = sum(1 for m in history if m["role"] == "assistant")
+                if rounds >= MAX_ROUNDS:
+                    typer.echo("Round cap reached: drafting now.")
+                    break
                 if _ask_choice("Draft now? [y/n]", "yn") == "y":
                     break
                 continue

@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from autoresume import cli
-from autoresume.agents.interview import Draft, Question, ReadyToDraft
+from autoresume.agents.interview import MAX_ROUNDS, Draft, Question, ReadyToDraft
 from autoresume.bank.schema import Bullet, Experience, Project, Text
 
 runner = CliRunner()
@@ -37,7 +37,8 @@ def fakes(monkeypatch):
     monkeypatch.setattr(cli, "_make_client", lambda: object())
     state = {"steps": [], "drafts": [], "histories": [], "saved": [], "save_error": None}
 
-    def fake_next(history, bank, client, model, *, areas=None):
+    def fake_next(history, bank, client, model, *, areas=None, kind=None):
+        state.setdefault("kinds", []).append(kind)
         return state["steps"].pop(0)
 
     def fake_draft(history, bank, client, model):
@@ -57,6 +58,23 @@ def fakes(monkeypatch):
 
 def _run(cmd, text):
     return runner.invoke(cli.app, ["add", cmd], input=text)
+
+
+def test_add_passes_kind(fakes):
+    fakes["steps"] = [ReadyToDraft("enough")]
+    fakes["drafts"] = [PROJ]
+    _run("project", "summary\n\ny\ny\n")
+    assert fakes["kinds"] == ["project"]
+
+
+def test_cap_drafts_without_asking(fakes):
+    fakes["steps"] = [Question(f"Q{i}?") for i in range(MAX_ROUNDS)] + [ReadyToDraft("cap")]
+    fakes["drafts"] = [PROJ]
+    result = _run("project", "sum\n\n" + "a\n\n" * MAX_ROUNDS + "s\n")
+    assert result.exit_code == 0, result.output
+    assert "Draft now?" not in result.output
+    assert "Round cap reached" in result.output
+    assert len(fakes["saved"]) == 1
 
 
 def test_help_lists_both():
