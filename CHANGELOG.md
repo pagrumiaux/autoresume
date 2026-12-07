@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 1: tailoring and bank interview
+
+- `autoresume tailor --jd <file> --archetype <id> --name <slug>` picks and orders bank content for a job description and saves an application folder (job description, `decision.json`, one-page `resume.pdf`) under `applications/` in the data directory. Prints tokens and cost.
+- `autoresume add experience` and `autoresume add project` interview you in batched questions (capped at 8 rounds, multi-line answers), then show a FR/EN draft you can save, revise or cancel. Saving updates `bank.yaml` and keeps its comments.
+- Optional `interview_areas.yaml` in the data directory sets the interview's focus.
+- LLM calls go through OpenRouter (`OPENROUTER_API_KEY`, `--model`) and are logged to `logs/llm.jsonl` in the data directory.
+
 ## Phase 0: foundations
 
 - Project skeleton: installable with `uv sync`, `autoresume` command with `--help`.
