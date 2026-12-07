@@ -97,6 +97,13 @@ def test_next_question_returns_ready_to_draft_when_model_has_enough() -> None:
     assert result == ReadyToDraft("I know enough.")
 
 
+def test_next_question_rejects_a_ready_reply_without_reason() -> None:
+    """A `ready` reply with no `reason` raises `InterviewError`."""
+    client = FakeLLMClient([json.dumps({"kind": "ready"})])
+    with pytest.raises(InterviewError):
+        next_question(HISTORY, _bank(), client, "fake-model")
+
+
 # --- draft: valid ---
 
 

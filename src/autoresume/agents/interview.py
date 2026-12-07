@@ -165,17 +165,17 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
         # add bullets to the corresponding existing experience or project
         updated_experiences = []
         updated_projects = []
-        for entry in bank.experiences:
-            if entry.id == draft.parent_id:
+        for exp in bank.experiences:
+            if exp.id == draft.parent_id:
                 if isinstance(draft.entry, list):
                     updated_experiences.append(
                         Experience(
-                            id=entry.id,
-                            org=entry.org,
-                            role=entry.role,
-                            start=entry.start,
-                            end=entry.end,
-                            bullets=entry.bullets + draft.entry,
+                            id=exp.id,
+                            org=exp.org,
+                            role=exp.role,
+                            start=exp.start,
+                            end=exp.end,
+                            bullets=exp.bullets + draft.entry,
                         )
                     )
                 else:
@@ -184,15 +184,15 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
                         "but draft.entry is not a list of bullets"
                     )
             else:
-                updated_experiences.append(entry)
-        for entry in bank.projects:
-            if entry.id == draft.parent_id:
+                updated_experiences.append(exp)
+        for proj in bank.projects:
+            if proj.id == draft.parent_id:
                 if isinstance(draft.entry, list):
                     updated_projects.append(
                         Project(
-                            id=entry.id,
-                            name=entry.name,
-                            bullets=entry.bullets + draft.entry,
+                            id=proj.id,
+                            name=proj.name,
+                            bullets=proj.bullets + draft.entry,
                         )
                     )
                 else:
@@ -201,7 +201,7 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
                         "but draft.entry is not a list of bullets"
                     )
             else:
-                updated_projects.append(entry)
+                updated_projects.append(proj)
 
         return Bank(
             experiences=updated_experiences,
@@ -210,6 +210,11 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
             profile=bank.profile,
             education=bank.education,
         )
+
+    raise ValueError(
+        f"cannot merge draft: entry of type {type(draft.entry).__name__} "
+        f"with parent_id {draft.parent_id!r}"
+    )
 
 
 def _next_question_system_prompt(asked: int, areas: list[str]) -> str:
@@ -252,6 +257,8 @@ _NEXT_QUESTION_SYSTEM_PROMPT = dedent(
     - If it's unclear whether it's the same job, the first question confirms which one.
     - No leading questions: never suggest a figure or a result for the user to confirm ("did it cut
       latency by 30%?"). Bullets must be verified, so the facts have to come from the user.
+    - For a new experience or project, make sure org, role and start/end dates (and for a project
+      its name) are known, asking if they are not.
     - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since
       that's another step's job.
     - The skills in <bank> are what the user knows, not what they used in this job. Never ask
@@ -325,6 +332,8 @@ def next_question(
             else:
                 return Question(text=next_question.text)
         elif next_question.kind == "ready":
+            if next_question.reason is None:
+                raise InterviewError("model returned kind 'ready' but no reason")
             return ReadyToDraft(reason=next_question.reason)
         else:
             raise InterviewError(f"model returned unknown kind: {next_question.kind}")
@@ -355,6 +364,8 @@ _DRAFT_SYSTEM_PROMPT = dedent(
       globex-pipeline).
     - Tags: each bullet tags the skills it uses. Prefer bank skills, and create a skill only if none
       fits, in an existing category.
+    - Org, role and dates: take them only from the user's words, dates written as YYYY-MM-DD. If
+      the user gave only a month or a year, use the first day of it. Never invent them.
     - How many bullets: 3 to 6, the strongest ones.
     - Revising: if the history ends with feedback on the previous draft (the last assistant 
       message), apply only what the feedback asks and keep everything else identical, ids included.
@@ -408,6 +419,7 @@ def draft(
     ]
     messages += history
 
+    last_error: ValidationError | None = None
     for _i in range(MAX_DRAFT_RETRIES + 1):
         response = client.complete(
             messages,

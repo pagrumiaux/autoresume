@@ -15,3 +15,6 @@ A task-runner writes that formatting on `task/P1.S13`, by the user's explicit ch
 
 ## Consequences
 Only this part is an exception: the ownership rule still applies to the rest of the core.
+
+## Amendment (2026-12-07)
+After pr-reviewer's review of PR #59, the user also asked a task-runner to make four fixes: the prompt rules for org, role and dates, the missing `reason` check, `last_error` initialisation and the final branch of `merge_draft_into_bank`. The rest of `next_question` and `draft` was written by the user.
