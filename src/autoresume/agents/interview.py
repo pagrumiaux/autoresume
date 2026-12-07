@@ -11,7 +11,7 @@ from autoresume.bank import Bank
 from autoresume.bank.schema import Bullet, Experience, Project, Skill
 
 MAX_DRAFT_RETRIES = 2  # retries after the first attempt: 3 calls at most
-MAX_ROUNDS = 4  # soft cap on interview rounds (each round has 1 to 3 questions)
+MAX_ROUNDS = 8  # soft cap on interview rounds (each round has 1 to 3 questions)
 
 DEFAULT_INTERVIEW_AREAS: list[str] = [
     "context and goal (organisation, why it mattered, what made it hard)",
