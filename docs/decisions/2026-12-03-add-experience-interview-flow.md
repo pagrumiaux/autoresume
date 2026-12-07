@@ -21,3 +21,6 @@ More calls per entry (about 4 to 8, see the call log). New skills and bullets en
 
 ## Amendment (2026-12-06)
 The command is now `autoresume add experience` and `autoresume add project` (Typer subcommands), not `add-experience`. Both share the interview logic; the prompt to `draft` names the expected entry type.
+
+## Amendment (2026-12-07)
+Each interview round asks up to 3 related questions (the model chooses how many, numbered in one `text`) and the soft cap is 8 rounds (`MAX_ROUNDS`), so an entry needs fewer calls. A new project is asked only for its name, not org, role or dates. The CLI reads the summary, each answer and the revise feedback as multi-line text ending on an empty line; an answer that is only `done` ends the questions.

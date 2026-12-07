@@ -186,6 +186,18 @@ def _ask_choice(prompt: str, choices: str) -> str:
             return answer
 
 
+def _read_text(label: str) -> str:
+    """Read multi-line text: lines until an empty line; empty input asks again."""
+    typer.echo(f"{label} (finish with an empty line):")
+    lines: list[str] = []
+    while True:
+        line = typer.prompt(">", default="", show_default=False, prompt_suffix=" ").rstrip()
+        if line:
+            lines.append(line)
+        elif lines:
+            return "\n".join(lines)
+
+
 def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
     """Run the interview for one entry type, then draft, revise and save."""
     env = os.environ.get("AUTORESUME_DATA_DIR")
@@ -199,7 +211,7 @@ def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
         _fail(f"Invalid data: {exc}")
     client = _make_client()
 
-    history: list[dict] = [{"role": "user", "content": typer.prompt("Summary").strip()}]
+    history: list[dict] = [{"role": "user", "content": _read_text("Summary")}]
     try:
         while True:
             step = next_question(history, loaded, client, model, areas=areas)
@@ -209,7 +221,7 @@ def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
                     break
                 continue
             typer.echo(step.text)
-            answer = typer.prompt("Answer").strip()
+            answer = _read_text("Answer (or just `done` to stop the questions)")
             if answer.lower() == "done":
                 break
             history.append({"role": "assistant", "content": step.text})
@@ -248,7 +260,7 @@ def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
                     _fail(f"Could not save the draft: {exc}")
                 typer.echo(f"Saved to {data_dir / 'bank.yaml'}")
                 return
-            feedback = typer.prompt("Feedback").strip()
+            feedback = _read_text("Feedback")
             history.append({"role": "assistant", "content": result.model_dump_json()})
             history.append({"role": "user", "content": feedback})
     except InterviewError as exc:
