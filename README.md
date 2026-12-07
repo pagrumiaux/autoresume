@@ -21,6 +21,8 @@ export AUTORESUME_DATA_DIR=/path/to/autoresume-data
 
 Never commit real resume content to this repo. The data guard in pre-commit blocks any staged file under `AUTORESUME_DATA_DIR`.
 
+`bank.yaml` must have a `profile` (required `name`; optional `phone`, `website`, `github`, `scholar`, `linkedin`, `spotify`). See `examples/bank/bank.yaml`.
+
 ## Render a resume
 
 `render` writes a one-page PDF for an archetype. Without `--bank`, it reads the bank from `AUTORESUME_DATA_DIR`.
@@ -42,7 +44,7 @@ To try it without personal data, use the fictional bank in `examples/bank`:
 AUTORESUME_DATA_DIR=examples/bank uv run autoresume render --archetype data-engineer --out /tmp/example.pdf
 ```
 
-Known limits in Phase 0: the output has no name or contact block yet (identity is not read from the bank), and `soft` skills are never printed.
+The header shows the name and phone from the bank's `profile` and the links the archetype lists in `profile_links`. Known limit: `soft` skills are never printed.
 
 ## LLM setup
 
@@ -71,7 +73,7 @@ uv run autoresume add experience
 uv run autoresume add project
 ```
 
-Each command asks for a short summary (finish multi-line input with an empty line), then the model asks batches of questions, at most 8 rounds. Type `done` as an answer to stop the questions early. It then shows a bilingual (FR and EN) draft and asks `[s]ave, [r]evise or [c]ancel`. Saving edits `bank.yaml` in `AUTORESUME_DATA_DIR`, keeping its other entries and comments; the draft may also be new bullets for an existing entry. Option: `--model`.
+Each command asks for a short summary (finish multi-line input with an empty line), then the model asks batches of questions, at most 8 rounds. When the model has enough, it prints `Ready to draft: <reason>` and asks `Draft now? [y/n]`; answer `n` to keep going until the cap. Type `done` as an answer to stop the questions early. It then shows a bilingual (FR and EN) draft and asks `[s]ave, [r]evise or [c]ancel`. Saving edits `bank.yaml` in `AUTORESUME_DATA_DIR`, keeping its other entries and comments; the draft may also be new bullets for an existing entry. Option: `--model`.
 
 To change what the interview focuses on, put a YAML list of strings in `$AUTORESUME_DATA_DIR/interview_areas.yaml`; without it, built-in areas are used.
 
