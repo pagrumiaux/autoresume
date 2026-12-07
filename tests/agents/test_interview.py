@@ -27,7 +27,6 @@ from autoresume.llm import FakeLLMClient
 BANK_DIR = Path(__file__).parent.parent / "fixtures" / "bank"
 SUMMARY = "I spent a year at Globex building a small data pipeline."
 HISTORY: list[dict[str, Any]] = [{"role": "user", "content": SUMMARY}]
-NOT_YET = pytest.mark.xfail(strict=True, reason="TODO(PA): interview not implemented")
 
 
 def _bank() -> Bank:
@@ -81,7 +80,6 @@ def _draft(*replies: str, history: list[dict[str, Any]] | None = None) -> tuple[
 # --- next_question ---
 
 
-@NOT_YET
 def test_next_question_returns_a_question() -> None:
     """A model reply of kind `question` comes back as a `Question`, in one call."""
     client = FakeLLMClient([json.dumps({"kind": "question", "text": "What was the team size?"})])
@@ -92,7 +90,6 @@ def test_next_question_returns_a_question() -> None:
     assert SUMMARY in _request_text(client.requests[0])
 
 
-@NOT_YET
 def test_next_question_returns_ready_to_draft_when_model_has_enough() -> None:
     """A model reply of kind `ready` comes back as a `ReadyToDraft` carrying the reason."""
     client = FakeLLMClient([json.dumps({"kind": "ready", "reason": "I know enough."})])
@@ -100,10 +97,16 @@ def test_next_question_returns_ready_to_draft_when_model_has_enough() -> None:
     assert result == ReadyToDraft("I know enough.")
 
 
+def test_next_question_rejects_a_ready_reply_without_reason() -> None:
+    """A `ready` reply with no `reason` raises `InterviewError`."""
+    client = FakeLLMClient([json.dumps({"kind": "ready"})])
+    with pytest.raises(InterviewError):
+        next_question(HISTORY, _bank(), client, "fake-model")
+
+
 # --- draft: valid ---
 
 
-@NOT_YET
 def test_draft_returns_a_valid_draft() -> None:
     """A valid new experience comes back as a `Draft` without parent, in one call."""
     result, client = _draft(_reply())
@@ -115,14 +118,12 @@ def test_draft_returns_a_valid_draft() -> None:
     assert SUMMARY in _request_text(client.requests[0])
 
 
-@NOT_YET
 def test_draft_accepts_new_bullets_for_an_existing_parent() -> None:
     """A list of new bullets with `parent_id` naming a bank experience is accepted."""
     result, _ = _draft(_reply(entry=[_bullet()], parent_id="acme-widgets"))
     assert result.parent_id == "acme-widgets"
 
 
-@NOT_YET
 def test_draft_accepts_a_new_skill_in_an_existing_category() -> None:
     """A new skill in a category used by a bank skill is accepted when a bullet tags it."""
     reply = _reply(
@@ -150,7 +151,6 @@ BAD_REPLIES = {
 }
 
 
-@NOT_YET
 @pytest.mark.parametrize("name", BAD_REPLIES)
 def test_invalid_draft_is_rejected(name: str) -> None:
     """Each kind of invalid draft, repeated on every attempt, ends in `InterviewError`."""
@@ -159,7 +159,6 @@ def test_invalid_draft_is_rejected(name: str) -> None:
         draft(HISTORY, _bank(), client, "fake-model")
 
 
-@NOT_YET
 def test_invalid_draft_is_retried_with_the_error_sent_back() -> None:
     """The retry request repeats the bad reply and the error; the first request has neither."""
     bad = _reply(entry=_experience([_bullet("dup-id"), _bullet("dup-id")]))
@@ -171,7 +170,6 @@ def test_invalid_draft_is_retried_with_the_error_sent_back() -> None:
     assert _request_text(client.requests[1]).count("dup-id") >= 3
 
 
-@NOT_YET
 def test_malformed_json_is_retried() -> None:
     """A reply that is not JSON is handled like any invalid draft."""
     result, client = _draft("not json", _reply())
@@ -179,7 +177,6 @@ def test_malformed_json_is_retried() -> None:
     assert len(client.requests) == 2
 
 
-@NOT_YET
 def test_gives_up_after_two_failed_retries() -> None:
     """Three invalid replies mean exactly 3 calls, then `InterviewError` naming the last error."""
     replies = [
@@ -196,7 +193,6 @@ def test_gives_up_after_two_failed_retries() -> None:
 # --- draft: revising from feedback ---
 
 
-@NOT_YET
 def test_feedback_on_a_previous_draft_is_sent_and_a_new_draft_returned() -> None:
     """Feedback ending the history reaches the model; the revised draft is returned."""
     feedback = "Mention that the pipeline ran nightly."
