@@ -8,7 +8,7 @@ error sent back, and raises `InterviewError` after `MAX_DRAFT_RETRIES` failed re
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -124,11 +124,11 @@ def test_next_question_stops_at_the_round_cap_without_calling_the_model() -> Non
 
 
 @pytest.mark.parametrize("kind", ["experience", "project"])
-def test_next_question_prompt_states_the_entry_type(kind: str) -> None:
+def test_next_question_prompt_states_the_entry_type(kind: Literal["experience", "project"]) -> None:
     """`kind` reaches the prompt, with the no-dates rule and the no-re-asking rule."""
     client = FakeLLMClient([json.dumps({"kind": "question", "text": "Q?"})])
-    next_question(HISTORY, _bank(), client, "fake-model", kind=kind)  # type: ignore[arg-type]
-    text = _request_text(client.requests[0])
+    next_question(HISTORY, _bank(), client, "fake-model", kind=kind)
+    text = " ".join(_request_text(client.requests[0]).split())
     assert f"The entry type is: {kind}" in text
     assert "never ask dates" in text
     assert "Never re-ask a topic" in text

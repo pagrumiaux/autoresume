@@ -11,7 +11,7 @@ from autoresume.bank import Bank
 from autoresume.bank.schema import Bullet, Experience, Project, Skill
 
 MAX_DRAFT_RETRIES = 2  # retries after the first attempt: 3 calls at most
-MAX_ROUNDS = 8  # soft cap on interview rounds (each round has 1 to 3 questions)
+MAX_ROUNDS = 8  # hard cap on interview rounds, enforced in next_question (1 to 3 questions each)
 
 DEFAULT_INTERVIEW_AREAS: list[str] = [
     "context and goal (organisation, why it mattered, what made it hard)",
@@ -220,7 +220,7 @@ def merge_draft_into_bank(draft: Draft, bank: Bank) -> Bank:
 def _next_question_system_prompt(asked: int, areas: list[str], kind: str) -> str:
     """Build the system prompt: round count, cap, areas and entry type."""
     return _NEXT_QUESTION_SYSTEM_PROMPT.format(
-        kind=kind,
+        entry_type=kind,
         asked=asked,
         max_rounds=MAX_ROUNDS,
         areas="\n".join(f"- {area}" for area in areas),
@@ -258,9 +258,9 @@ _NEXT_QUESTION_SYSTEM_PROMPT = dedent(
     - If it's unclear whether it's the same job, the first question confirms which one.
     - No leading questions: never suggest a figure or a result for the user to confirm ("did it cut
       latency by 30%?"). Bullets must be verified, so the facts have to come from the user.
-    - The entry type is: {kind}. For an experience, make sure org, role and start/end dates are
-      known, asking if they are not. For a project, only its name is needed: never ask dates, org
-      or role.
+    - The entry type is: {entry_type}. For an experience, make sure org, role and start/end
+      dates are known, asking if they are not. For a project, only its name is needed: never ask
+      dates, org or role.
     - Never re-ask a topic the user already answered. If the user declines or says they don't
       remember, drop that topic and don't carry it into the draft.
     - Scope of the step: this call only asks or proposes to stop. It never drafts bullets, since

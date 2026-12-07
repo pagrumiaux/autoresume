@@ -7,7 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from autoresume import cli
-from autoresume.agents.interview import Draft, Question, ReadyToDraft
+from autoresume.agents.interview import MAX_ROUNDS, Draft, Question, ReadyToDraft
 from autoresume.bank.schema import Bullet, Experience, Project, Text
 
 runner = CliRunner()
@@ -65,6 +65,16 @@ def test_add_passes_kind(fakes):
     fakes["drafts"] = [PROJ]
     _run("project", "summary\n\ny\ny\n")
     assert fakes["kinds"] == ["project"]
+
+
+def test_cap_drafts_without_asking(fakes):
+    fakes["steps"] = [Question(f"Q{i}?") for i in range(MAX_ROUNDS)] + [ReadyToDraft("cap")]
+    fakes["drafts"] = [PROJ]
+    result = _run("project", "sum\n\n" + "a\n\n" * MAX_ROUNDS + "s\n")
+    assert result.exit_code == 0, result.output
+    assert "Draft now?" not in result.output
+    assert "Round cap reached" in result.output
+    assert len(fakes["saved"]) == 1
 
 
 def test_help_lists_both():
