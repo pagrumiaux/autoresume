@@ -12,5 +12,3 @@ roles. Full design: `docs/design.md`.
   interface, write failing tests, and review my code honestly (correctness, design, readability).
 - When explaining, tell me *why* a solution works and what made my problem tricky.
 - Point out non-idiomatic code.
-- Each phase ends with my retro in `docs/retros/phase-N.md` (the phase's last `[Human]` task):
-  what I learned, what changed in the plan.
