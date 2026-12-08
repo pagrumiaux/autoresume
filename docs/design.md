@@ -118,7 +118,7 @@ unsupported claim.
 ## Phases
 
 Eight phases, each ending with something usable. A phase's tasks are added to `docs/plan.md`
-with `/jam` just before it starts, from this table, the decision records and the code as it is then.
+with `/compose` just before it starts, from this table, the decision records and the code as it is then.
 
 | Phase | Deliverable | Learning goal |
 | --- | --- | --- |

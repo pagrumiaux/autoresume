@@ -5,10 +5,10 @@
 - Source: Q-no-phase-retros
 
 ## Context
-CLAUDE.md and docs/design.md asked for a retro in `docs/retros/phase-N.md` as each phase's last `[Human]` task, and the next phase's tasks were to be planned from it. Phase 1 had no retro, so the plan for the next phase was not built from one, and the retro task format was never used.
+CLAUDE.md and docs/design.md asked for a retro in `docs/retros/phase-N.md` as each phase's last `[Human]` task, and the next phase's tasks were to be planned from it. P0.S16 (the phase 0 retro) was dropped and folded into Phase 1 planning.
 
 ## Decision
-No phase retros. A phase ends with its cleanup (`P<n>.Z`) and docs (`P<n>.D`) tasks. The next phase is planned with `/jam` from `docs/design.md`, the decision records and the code as they are then.
+No phase retros. A phase ends with its cleanup (`P<n>.Z`) and docs (`P<n>.D`) tasks. The next phase is planned with `/compose` from `docs/design.md`, the decision records and the code as they are then.
 
 ## Rejected options
 - Keeping retros as optional: an optional artifact gets skipped without anyone noticing, and the plan would still point at it, so it adds confusion without adding a source the planner relies on.
