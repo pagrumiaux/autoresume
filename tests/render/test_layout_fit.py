@@ -26,6 +26,9 @@ def _data(
     extra_jobs: int = 0,
     filler: int = 0,
     projects: int = 0,
+    skills: int = 1,
+    education: int = 0,
+    role: str = "Dev",
 ) -> dict:
     sentence = " ".join(["word"] * words)
     return {
@@ -38,12 +41,23 @@ def _data(
         ],
         "headline": "Headline",
         "summary": summary,
-        "skills": [{"label": "Python", "category": "languages"}],
-        "education": [],
+        "skills": [
+            {"label": f"Skill {i} with a long label", "category": f"cat{i}"} for i in range(skills)
+        ],
+        "education": [
+            {
+                "institution": f"Institution {i}",
+                "degree": f"Degree {i}",
+                "topic": "Topic",
+                "start": 2010,
+                "end": 2012,
+            }
+            for i in range(education)
+        ],
         "experiences": [
             {
                 "org": "Acme",
-                "role": "Dev",
+                "role": role,
                 "start": 2020,
                 "end": None,
                 "bullets": [f"Bullet {i} {sentence}." for i in range(bullets)],
@@ -203,3 +217,47 @@ def test_no_projects_frees_height_for_a_bigger_size(tmp_path):
 def test_size_cap_is_eleven_points(tmp_path):
     out = _compile(_data(bullets=1), tmp_path / "r.pdf")
     assert _bullet_size(out) == 11
+
+
+def _segments(pdf: Path) -> list[tuple[str, float, float]]:
+    """(text, x, y) of every text segment of page 1, y counted up from the page bottom."""
+    out: list[tuple[str, float, float]] = []
+
+    def visit(text, cm, tm, font_dict, font_size):
+        if text.strip():
+            out.append((text, cm[4] + tm[4], cm[5] + tm[5]))
+
+    PdfReader(io.BytesIO(pdf.read_bytes())).pages[0].extract_text(visitor_text=visit)
+    return out
+
+
+SIDEBAR_WIDTH_PT = 6.2 / 2.54 * 72
+MIN_BOTTOM_MARGIN_PT = 28  # 1.2cm is 34pt at 9.5pt body size, a bit less at the 9pt minimum
+
+
+def test_long_sidebar_without_projects_keeps_the_bottom_margin(tmp_path):
+    out = _compile(_data(skills=9, education=5, projects=0), tmp_path / "r.pdf")
+    assert page_count(out) == 1
+    side = [y for _, x, y in _segments(out) if x < SIDEBAR_WIDTH_PT]
+    assert min(side) >= MIN_BOTTOM_MARGIN_PT
+
+
+def test_date_range_never_wraps_when_the_job_title_is_long(tmp_path):
+    role = "PhD researcher (industrial CIFRE PhD with a very long title) at a lab"
+    out = _compile(_data(bullets=1, role=role), tmp_path / "r.pdf")
+    dates = [s for s, _, _ in _segments(out) if "2020" in s]
+    assert dates
+    assert all("Present" in s for s in dates)
+
+
+def test_summary_is_one_point_bigger_than_the_body(tmp_path):
+    sizes: dict[str, float] = {}
+
+    def visit(text, cm, tm, font_dict, font_size):
+        for key in ("Bullet 0", "Summary line"):
+            if key in text:
+                sizes[key] = font_size
+
+    out = _compile(_data(summary="Summary line"), tmp_path / "r.pdf")
+    PdfReader(io.BytesIO(out.read_bytes())).pages[0].extract_text(visitor_text=visit)
+    assert sizes["Summary line"] == sizes["Bullet 0"] + 1

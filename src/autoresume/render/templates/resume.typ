@@ -129,7 +129,7 @@
     text(size: 1.37 * b, style: "italic", fill: accent)[#d.headline]
     if summary != none and summary != "" {
       v(0.2em)
-      summary
+      text(size: b + 1pt, summary)
     }
   }
 
@@ -162,7 +162,7 @@
         #block(above: 0.9em + if i > 0 { 3 * um } else { 0pt }, below: 0pt, breakable: false,
           width: 100%, stroke: (left: 2pt + accent), inset: (left: 0.35cm * k, y: 0.1cm * k))[
           #text(weight: "bold")[#exp.role], #exp.org #h(1fr)
-          #text(fill: muted)[#years(exp.start, if exp.end == none { titles.present } else { exp.end })] \
+          #box(text(fill: muted)[#years(exp.start, if exp.end == none { titles.present } else { exp.end })]) \
           #for bl in exp.bullets [- #bl]
         ]
       ]
@@ -186,8 +186,8 @@
     columns: (6.2cm, 1fr),
     grid.cell(fill: accent, inset: (x: 0.8cm, y: 0.9cm * k), identity),
     grid.cell(inset: (x: 1cm, top: 1.2cm * k, bottom: 0.2cm * k), headline),
-    grid.cell(inset: (x: 0.8cm, y: 0.2cm * k), sidebar-rest),
-    grid.cell(inset: (x: 1cm, top: 0.2cm * k, bottom: 1.2cm * k), main-rest),
+    grid.cell(inset: (x: 0.8cm, top: 0.5cm * k, bottom: 1.2cm * k), sidebar-rest),
+    grid.cell(inset: (x: 1cm, top: 0.5cm * k, bottom: 1.2cm * k), main-rest),
   )
 }
 
