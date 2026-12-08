@@ -381,3 +381,144 @@ Each later phase is added here with `/jam` before it starts.
   - README covers setting OPENROUTER_API_KEY, `autoresume tailor`, `autoresume add experience` and `autoresume add project`, and where the call log is written
   - CHANGELOG has a Phase 1 entry
 - agent: docs-writer
+
+## Phase 2 — Agent loop
+
+### P2.S1 — Tool calls in the LLM client
+- goal: `LLMClient.complete` can send tool definitions and return the model's tool calls next to its text, and `FakeLLMClient` can replay scripted tool calls, so the tailoring loop can be written and tested without real calls.
+- depends_on: []
+- touches: [src/autoresume/llm/, tests/llm/]
+- read_first: [src/autoresume/llm/client.py]
+- acceptance:
+  - `complete(messages, model=..., step=..., tools=[...])` sends the tools in OpenAI format and returns an `LLMResult` whose `tool_calls` holds each call's id, name and parsed JSON arguments, plus the finish reason
+  - a tool call whose arguments are not valid JSON is returned with its raw arguments and a parse error, not raised
+  - without `tools`, behaviour is unchanged and every existing test passes unchanged
+  - the JSONL log line records the names of the tool calls in the reply
+  - `FakeLLMClient` accepts scripted replies that contain tool calls and records the messages it received; tests cover a text reply, a reply with two tool calls and malformed arguments
+- test_first: true
+
+### P2.S2 — Report the text size the template settled on
+- goal: Rendering a decision can also report the body text size the template chose, so the loop can tell a comfortable one-page fit from a cramped one at the 9pt minimum.
+- depends_on: []
+- touches: [src/autoresume/render/, tests/render/, tests/fixtures/render/]
+- read_first: [src/autoresume/render/templates/resume.typ, src/autoresume/render/tailored.py]
+- acceptance:
+  - a new `render_decision_report(bank, archetype, decision, lang, out)` writes the PDF and returns its page count and the body size in points; `render_decision` keeps its signature and behaviour
+  - `tests/fixtures/render/` holds three decisions on the fake bank, `short.json`, `medium.json` and `overflow.json`; they report 11pt and 1 page, a size strictly between 9pt and 11pt and 1 page, and 9pt with 2 or more pages
+  - the size is read from the compiled document (for example a Typst `metadata` value and a query), not recomputed in Python
+- test_first: true
+
+### P2.S3 — Read-only tools for the tailoring loop
+- goal: The functions the model may call to look around (search the bank, render a draft and report its fit, check drift), their argument schemas, their OpenAI-format definitions and a dispatcher, so the loop you write only routes calls and results.
+- depends_on: [P2.S2]
+- touches: [src/autoresume/agents/tools.py, tests/agents/test_tools.py]
+- read_first: [src/autoresume/agents/decision.py, docs/decisions/2026-12-08-tailoring-loop-tools.md#decision]
+- acceptance:
+  - `search_bank(query)` matches case-insensitively as a substring of the text, tags or skills of bullets, projects and skills, and returns their ids and text; tests check the exact id list for at least two queries on the fake bank
+  - `render_draft` returns the page count and body size of a draft decision; `check_drift` returns the added and removed bullet ids, the drift and the limit
+  - each tool validates its JSON arguments with a Pydantic model and returns a JSON-serialisable dict; invalid arguments return an error dict instead of raising
+  - `tool_specs()` builds OpenAI-format tool definitions from the argument models, taking each description from `TOOL_DESCRIPTIONS`, a dict whose values are `TODO(PA)` placeholders
+  - `run_tool(name, arguments, context)` dispatches by name; an unknown name returns an error dict
+- test_first: true
+- notes: Plumbing: the descriptions the model reads are prompt text and stay `TODO(PA)` for P2.S6.
+
+### P2.S4 — The submit tool and its stop rule
+- goal: The `submit_decision` tool, which validates the final decision and applies the stop rule of the decision record, so the loop knows when the model is done.
+- depends_on: [P2.S3]
+- touches: [src/autoresume/agents/tools.py, tests/agents/test_tools.py]
+- read_first: [docs/decisions/2026-12-08-tailoring-loop-tools.md#decision, docs/decisions/2026-12-01-tailoring-decision.md#decision]
+- acceptance:
+  - an invalid decision returns the validation errors; a decision on 2 or more pages is refused with its page count
+  - a valid one-page decision at or above the target size (10pt, from the tool context) returns "accepted"
+  - a valid one-page decision below the target is refused once with a message asking for room; the refusal is recorded in the tool context (a `refused_small` flag), and the next valid one-page submission is accepted whatever its size; both submissions are tested
+  - `submit_decision` is registered in `tool_specs()` and `run_tool` with a `TODO(PA)` description
+- test_first: true
+
+### P2.S5 — Tests, stub and brief for the tailoring loop
+- goal: Failing tests, a `TODO(PA)` stub and a learning brief for `tailor_loop`, the hand-written tool loop that turns a job description into a one-page decision, so you can write it in P2.S6 with guidance.
+- depends_on: [P2.S1, P2.S4]
+- touches: [src/autoresume/agents/loop.py, tests/agents/test_loop.py, docs/learning/P2.S6.md]
+- read_first: [docs/decisions/2026-11-25-core-by-user-plumbing-by-agents.md#decision, docs/decisions/2026-12-08-tailoring-loop-tools.md#decision]
+- acceptance:
+  - a stub `tailor_loop(jd, bank, archetype, client, model, limits)` in `src/autoresume/agents/loop.py` with a docstring of the expected behaviour and `TODO(PA)`, and no implementation; `LoopLimits` holds the maximum turns (default 12), the maximum cost (default 0.50 USD) and the target body size (default 10pt)
+  - tests, with a scripted `FakeLLMClient`, cover: each tool call is answered by a tool message carrying its call id; a tool error goes back to the model and is not raised; the loop stops on an accepted `submit_decision`; it raises an error carrying the trace when the turn or cost limit is reached; it returns the decision and a trace (turns, tool calls, total cost, final pages and body size)
+  - each test has a one-line docstring; every test is marked `xfail(strict=True)` and `uv run pytest` passes
+  - `docs/learning/P2.S6.md` explains tool calling, message history with tool results, stopping conditions and error handling, links the OpenRouter and OpenAI tool-calling docs and lists common traps, with no solution code
+- test_first: false
+
+### P2.S6 — [Human] Write the tool descriptions and the tailoring loop
+- goal: You write the descriptions the model reads for each tool and the loop that sends requests, runs the tool calls, feeds results back and stops, so the model fits the resume to one page by itself.
+- depends_on: [P2.S5]
+- acceptance:
+  - every test in `tests/agents/test_loop.py` passes with its xfail marker removed
+  - no `TODO(PA)` is left in `TOOL_DESCRIPTIONS` or `src/autoresume/agents/loop.py`
+  - PR titled `P2.S6: …`, reviewed by pr-reviewer, merged
+- notes: Coached: read `docs/learning/P2.S6.md`; Bob coaches by levels (hint, explanation, example) and writes none of the code.
+
+### P2.S7 — `tailor --loop`
+- goal: `autoresume tailor --loop` runs the tailoring loop instead of the single call and saves its trace in the application folder, so both can be compared on the same job descriptions.
+- depends_on: [P2.S5]
+- touches: [src/autoresume/cli.py, tests/test_cli_tailor.py]
+- read_first: [src/autoresume/cli.py]
+- acceptance:
+  - without `--loop`, `tailor` behaves as before and its existing tests pass unchanged
+  - with `--loop`, the model comes from the existing `--model` option, and `--max-turns`, `--max-cost` and `--target-size` override the `LoopLimits` defaults; a test checks the values reach `tailor_loop`
+  - the application folder holds the same files as the single call plus `trace.json` (turns, tool calls by name, cost, final pages and body size)
+  - a loop error exits non-zero with its message and still writes `trace.json`
+  - tests replace `tailor_loop` with a fake; no real LLM call
+- test_first: true
+
+### P2.S8 — Cached tokens in the call log
+- goal: The call log records cached and cache-write tokens, and messages carrying `cache_control` blocks pass through the client unchanged, so prompt caching can be added and measured.
+- depends_on: [P2.S1]
+- touches: [src/autoresume/llm/client.py, tests/llm/]
+- acceptance:
+  - the JSONL log line records cached prompt tokens and cache-write tokens when the provider's usage reports them, and null otherwise; tested with fake usage
+  - messages whose content is a list of blocks carrying `cache_control` reach the API unchanged; tested
+- size: S
+- notes: Comes from issue #63.
+
+### P2.S9 — Tests and brief for prompt caching
+- goal: Failing tests and a learning brief that guide you, in P2.S10, in caching the bank prefix of interview and loop requests, so repeated calls pay the cheaper cached rate.
+- depends_on: [P2.S5, P2.S8]
+- touches: [tests/agents/test_interview_caching.py, tests/agents/test_loop_caching.py, docs/learning/P2.S10.md]
+- read_first: [src/autoresume/agents/interview.py]
+- acceptance:
+  - new tests marked `xfail(strict=True)`, each with a one-line docstring, check that interview requests and loop requests put a cache breakpoint right after the bank and before anything that changes between calls; `uv run pytest` passes
+  - `docs/learning/P2.S10.md` explains prompt caching for Anthropic models through OpenRouter (breakpoints, minimum prefix length, write and read pricing, lifetime), how to measure the gain from the call log, and common traps, with no solution code
+- test_first: false
+
+### P2.S10 — [Human] Cache the bank prefix and measure the gain
+- goal: You place the cache breakpoints in the interview and loop requests and measure tokens and cost before and after, so you learn how caching works and what it saves here.
+- depends_on: [P2.S6, P2.S9]
+- acceptance:
+  - every test in `tests/agents/test_interview_caching.py` and `tests/agents/test_loop_caching.py` passes with its xfail marker removed; PR titled `P2.S10: …`, reviewed by pr-reviewer, merged
+  - the issue closing this task gives cached tokens and cost before and after for one interview and one loop run on the same input, and issue #63 is closed with a link to it
+- notes: Coached: read `docs/learning/P2.S10.md`.
+
+### P2.S11 — [Human] Compare the loop with the single call
+- goal: You run the loop and the single call on the same real job descriptions and decide whether the loop becomes the default, so phase 3 builds on the better one.
+- depends_on: [P2.S7, P2.S10]
+- acceptance:
+  - the issue closing this task gives, for at least 2 real job descriptions: pages, body size, turns, cost and your judgment of each result (notes kept in `autoresume-data`, never in this repo)
+  - it says whether `--loop` becomes the default and whether the 10pt target or the turn and cost limits change; each change is filed as a `Q-` issue
+- notes: Run after caching so costs match what you will pay from now on.
+
+### P2.Z — Cleanup
+- goal: Remove duplication and simplify the phase's agent-written code, with no change in behaviour.
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9]
+- touches: [src/autoresume/llm/, src/autoresume/render/, src/autoresume/cli.py, src/autoresume/agents/tools.py, tests/]
+- acceptance:
+  - no duplicated helpers across the phase; all existing tests pass unchanged
+  - `gh pr diff <n> --name-only` lists no file under `src/autoresume/agents/` other than `tools.py`, and `TOOL_DESCRIPTIONS` is unchanged
+- test_first: false
+- notes: Deliberately does not wait for the [Human] code tasks; it leaves your code alone.
+
+### P2.D — Docs
+- goal: README section for `tailor --loop`, its options and trace file, and the cached tokens in the call log, and a Phase 2 entry in the CHANGELOG.
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9]
+- touches: [README.md, CHANGELOG.md]
+- acceptance:
+  - README covers `autoresume tailor --loop` and its limit options, what `trace.json` holds and the cached-token fields of the call log
+  - CHANGELOG has a Phase 2 entry
+- agent: docs-writer
