@@ -18,3 +18,6 @@ A `TailoringDecision` may not set `headline`, `description` or `signals`. They a
 ## Consequences
 - No per-job headline for now.
 - The decision's JSON schema sent to the model (P1.S7/P1.S8) still lists these inherited fields unless excluded, so a model may send them and burn a retry. The prompt or schema should leave them out (to decide in P1.S8).
+
+## Amendment 2026-12-08
+`summary` (profile summary under the headline) is inherited, never set by the model.

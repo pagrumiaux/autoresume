@@ -98,7 +98,7 @@ _SYSTEM_PROMPT = dedent(
     Output, a JSON object that follows the provided JSON schema, with these meanings:
     - `id`: a short slug naming this variant (for example the job title).
     - `extends`: the id of the base archetype, "{base_id}".
-    - Leave `headline`, `description` and `signals` unset: they always come from the base.
+    - Leave `headline`, `summary`, `description` and `signals` unset: they come from the base.
     - `bullets`: either {{"add": [ids], "remove": [ids]}} (added bullets go at the end) or a
       full ordered list of ids (use it to change the order).
     - `skills_order` and `projects`: full lists of ids, only if you change them.

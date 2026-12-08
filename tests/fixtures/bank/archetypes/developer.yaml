@@ -3,6 +3,9 @@ description: A single archetype for unit tests.
 headline:
   fr: Développeur polyvalent
   en: General developer
+summary:
+  fr: Développeur polyvalent, scripts et outils d'équipe.
+  en: General developer, scripts and team tooling.
 skills_order: [python, teamwork]
 bullets: [acme-script, acme-team]
 projects: [toy-project]

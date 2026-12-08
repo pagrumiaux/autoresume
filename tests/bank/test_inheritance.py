@@ -298,3 +298,23 @@ def test_render_of_a_delta_variant_has_a_work_section_and_projects(tmp_path):
     data = _build_data(bank, archetypes["child"], "en")
     assert [e["bullets"] for e in data["experiences"]] == [["Two.", "Three.", "Four."]]
     assert [p["name"] for p in data["projects"]] == ["Toy Synth"]
+
+
+def test_summary_is_inherited_overridden_or_omitted(tmp_path):
+    root = ROOT + "summary: {fr: Résumé, en: Summary}\n"
+    make_bank(
+        tmp_path,
+        root=root,
+        child=variant("child", "root"),
+        other=variant("other", "root", "summary: {fr: Autre, en: Other}\n"),
+    )
+    archetypes = load_bank(tmp_path)[1]
+    assert archetypes["child"].summary == archetypes["root"].summary
+    assert archetypes["other"].summary.en == "Other"
+
+
+def test_root_may_omit_summary(tmp_path):
+    make_bank(tmp_path, root=ROOT, child=variant("child", "root"))
+    archetypes = load_bank(tmp_path)[1]
+    assert archetypes["root"].summary is None
+    assert archetypes["child"].summary is None

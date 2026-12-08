@@ -19,7 +19,7 @@ import typst
 from pypdf import PdfReader
 
 from autoresume.bank.loader import load_bank
-from autoresume.bank.schema import Archetype, Bank
+from autoresume.bank.schema import Archetype, Bank, Text
 from autoresume.render import page_count, render
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -188,3 +188,22 @@ def test_soft_skill_is_left_out_of_the_template_data(captured, tmp_path):
     assert "mentoring" not in labels
     assert "soft" not in {s["category"] for s in data["skills"]}
     assert "soft" not in data.get("category_titles", {})
+
+
+@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_summary_is_passed_in_the_resume_language_and_printed(captured, tmp_path, lang):
+    bank, archetype = _bank([{"id": "python", "category": "languages"}])
+    archetype = archetype.model_copy(update={"summary": Text(fr="Résumé fixe", en="Fixed blurb")})
+    out = tmp_path / "r.pdf"
+    render(bank, archetype, lang, out)
+    expected = "Résumé fixe" if lang == "fr" else "Fixed blurb"
+    assert captured[-1]["summary"] == expected
+    assert expected in _text(out)
+
+
+def test_no_summary_passes_null_and_prints_nothing(captured, tmp_path):
+    bank, archetype = _bank([{"id": "python", "category": "languages"}])
+    out = tmp_path / "r.pdf"
+    render(bank, archetype, "en", out)
+    assert captured[-1]["summary"] is None
+    assert "Fixed blurb" not in _text(out)

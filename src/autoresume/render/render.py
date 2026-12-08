@@ -72,6 +72,7 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
         "phone": bank.profile.phone,
         "links": links,
         "headline": getattr(archetype.headline, lang) if archetype.headline else "",
+        "summary": getattr(archetype.summary, lang) if archetype.summary else None,
         "skills": [{"label": getattr(s.label, lang), "category": s.category} for s in skills],
         "category_titles": {c: category_heading(c, lang) for c in categories},
         "education": [
