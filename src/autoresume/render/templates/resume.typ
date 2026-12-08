@@ -41,9 +41,16 @@
 
 // Body size candidates, largest first: the first one that fits one page is used.
 #let body-min = 9
-#let body-max = 10.5
+#let body-max = 11
 #let body-step = 0.25
 #let candidates = range(int((body-max - body-min) / body-step) + 1).map(i => (body-max - i * body-step) * 1pt)
+
+// Left-over height is spread as extra gaps in each column independently. One gap unit `u` goes
+// 3u between job experiences, 2u before a later section (Education, Projects), 1u between
+// other entries; `gap-cap` bounds u so nothing looks stretched (experiences: at most 0.9cm).
+#let gap-cap = 0.3cm
+#let gap-step = 0.5pt
+#let gaps = range(int(gap-cap / gap-step) + 1).map(i => gap-cap - i * gap-step)
 
 // Icon file per link label (lowercased); anything else gets the generic link icon.
 #let icon-files = (
@@ -78,29 +85,25 @@
 #let summary = d.at("summary", default: none)
 
 // The whole resume at body size `b`. Every other size, spacing and inset scales with it.
-#let build(b) = {
+// `um` / `us`: gap unit in the main column / the sidebar. `part` is "both", or "main" / "side"
+// to measure one column alone (the other one is left empty).
+#let build(b, um, us, part: "both") = {
   let k = b / 9.5pt
   set text(size: b)
   set par(leading: 0.5em)
   set list(spacing: 0.45em, indent: 0pt, body-indent: 0.5em)
 
-  // Sidebar section: title with a short accent bar.
-  let side-section(title, body) = block(above: 1.1em, below: 0pt)[
-    #text(size: 1.05 * b, weight: "bold", fill: accent)[#upper(title)]
+  // Section title of both columns: uppercase, accent, short accent bar. `extra` is added above
+  // (zero for the first section, so both columns start at the same height).
+  let section(title, body, extra: 0pt) = block(above: 1.1em + extra, below: 0pt)[
+    #text(size: 1.3 * b, weight: "bold", fill: accent)[#upper(title)]
     #v(-0.55em)
     #line(length: 1.2cm * k, stroke: 1.2pt + accent)
     #v(0.1em)
     #body
   ]
-
-  // Main-column section: accent title with a full-width rule.
-  let main-section(title, body) = block(above: 1.1em, below: 0pt)[
-    #text(size: 1.26 * b, weight: "bold", fill: accent)[#title]
-    #v(-0.5em)
-    #line(length: 100%, stroke: 0.5pt + accent)
-    #v(0.2em)
-    #body
-  ]
+  // Clear space above a later section (Education, Projects): fixed part plus 2 gap units.
+  let later(u) = 1.2em + 2 * u
 
   // Identity card: name, phone on its own row, then links in two columns with icons.
   let icon(path) = box(height: 0.9em, baseline: 0.12em, image(path, height: 100%))
@@ -109,10 +112,10 @@
     set par(leading: 0.55em)
     text(size: 1.58 * b, weight: "bold")[#d.name]
     v(0.7em)
+    if d.phone != none { text(size: 1.2 * b)[#icon("icons/phone.svg") #h(0.3em) #d.phone] }
     set text(size: 0.95 * b)
-    if d.phone != none { [#icon("icons/phone.svg") #h(0.3em) #d.phone] }
     if d.links.len() > 0 {
-      v(0.45em)
+      v(0.55em)
       grid(
         columns: (1fr, 1fr),
         column-gutter: 0.3em,
@@ -130,34 +133,34 @@
     }
   }
 
-  let sidebar-rest = {
+  let sidebar-rest = if part == "main" { [] } else {
     if skill-groups.len() > 0 {
-      side-section(titles.skills)[
-        #for g in skill-groups [
+      section(titles.skills)[
+        #for (i, g) in skill-groups.enumerate() [
+          #v(if i > 0 { 0.4em + us } else { 0pt })
           #text(weight: "bold")[#g.title] \
           #text(fill: muted)[#g.labels.join(", ")]
-          #v(0.4em)
         ]
       ]
     }
     if d.education.len() > 0 {
-      side-section(titles.education)[
-        #for e in d.education [
+      section(titles.education, extra: later(us))[
+        #for (i, e) in d.education.enumerate() [
+          #v(if i > 0 { 0.5em + us } else { 0pt })
           #text(weight: "bold")[#e.degree] \
           #e.institution \
           #if e.topic != none [#text(style: "italic")[#e.topic] \ ]
           #text(fill: muted)[#years(e.start, e.end)]
-          #v(0.5em)
         ]
       ]
     }
   }
 
-  let main-rest = {
-    main-section(titles.experience)[
-      #for exp in d.experiences [
-        #block(above: 0.9em, below: 0pt, breakable: false, width: 100%,
-          stroke: (left: 2pt + accent), inset: (left: 0.35cm * k, y: 0.1cm * k))[
+  let main-rest = if part == "side" { [] } else {
+    section(titles.experience)[
+      #for (i, exp) in d.experiences.enumerate() [
+        #block(above: 0.9em + if i > 0 { 3 * um } else { 0pt }, below: 0pt, breakable: false,
+          width: 100%, stroke: (left: 2pt + accent), inset: (left: 0.35cm * k, y: 0.1cm * k))[
           #text(weight: "bold")[#exp.role], #exp.org #h(1fr)
           #text(fill: muted)[#years(exp.start, if exp.end == none { titles.present } else { exp.end })] \
           #for bl in exp.bullets [- #bl]
@@ -165,9 +168,10 @@
       ]
     ]
     if d.projects.len() > 0 {
-      main-section(titles.projects)[
-        #for p in d.projects [
-          #block(above: 0.8em, below: 0pt, breakable: false, width: 100%)[
+      section(titles.projects, extra: later(um))[
+        #for (i, p) in d.projects.enumerate() [
+          #block(above: 0.8em + if i > 0 { um } else { 0pt }, below: 0pt, breakable: false,
+            width: 100%)[
             #text(weight: "bold", fill: accent)[#p.name] \
             #for bl in p.bullets [- #bl]
           ]
@@ -187,8 +191,18 @@
   )
 }
 
-// Largest candidate that fits the page height; the minimum when none does.
+// Largest candidate that fits the page height; the minimum (no spreading) when none does. With
+// the size fixed, each column then takes the largest gap unit that still fits the page.
 #context layout(size => {
-  let fit = candidates.find(b => measure(width: size.width, build(b)).height <= size.height)
-  build(if fit == none { candidates.last() } else { fit })
+  let fits(b, um, us, part: "both") = (
+    measure(width: size.width, build(b, um, us, part: part)).height <= size.height
+  )
+  let fit = candidates.find(b => fits(b, 0pt, 0pt))
+  if fit == none {
+    build(candidates.last(), 0pt, 0pt)
+  } else {
+    let um = gaps.find(g => fits(fit, g, 0pt, part: "main"))
+    let us = gaps.find(g => fits(fit, 0pt, g, part: "side"))
+    build(fit, um, us)
+  }
 })

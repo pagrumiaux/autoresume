@@ -23,6 +23,9 @@ def _data(
     links: list[str] | None = None,
     phone: str | None = "+00 0 00 00 00 00",
     summary: str | None = None,
+    extra_jobs: int = 0,
+    filler: int = 0,
+    projects: int = 0,
 ) -> dict:
     sentence = " ".join(["word"] * words)
     return {
@@ -44,9 +47,35 @@ def _data(
                 "start": 2020,
                 "end": None,
                 "bullets": [f"Bullet {i} {sentence}." for i in range(bullets)],
-            }
+            },
+            *(
+                {
+                    "org": "Acme",
+                    "role": f"Role{j}",
+                    "start": 2010,
+                    "end": 2012,
+                    "bullets": [f"Other {j} bullet {sentence}."],
+                }
+                for j in range(1, extra_jobs + 1)
+            ),
+            *(
+                [
+                    {
+                        "org": "Acme",
+                        "role": "Filler",
+                        "start": 2000,
+                        "end": 2002,
+                        "bullets": [f"Filler {i} {sentence}." for i in range(filler)],
+                    }
+                ]
+                if filler
+                else []
+            ),
         ],
-        "projects": [],
+        "projects": [
+            {"name": f"Proj{j}", "bullets": [f"Proj bullet {i} {sentence}." for i in range(2)]}
+            for j in range(projects)
+        ],
     }
 
 
@@ -100,7 +129,7 @@ def test_short_content_gets_a_bigger_size_than_long_content_that_still_fits(tmp_
 
 def test_text_size_stays_in_the_bounded_range(tmp_path):
     small = _compile(_data(bullets=1), tmp_path / "small.pdf")
-    assert 9 <= _bullet_size(small) <= 10.5
+    assert 9 <= _bullet_size(small) <= 11
 
 
 def test_content_too_long_for_the_minimum_size_overflows_to_two_pages(tmp_path):
@@ -129,7 +158,7 @@ def test_no_links_and_summary_null_still_render(tmp_path):
 def test_first_sections_of_both_columns_start_at_the_same_height(tmp_path):
     for summary in (None, "A short summary. " * 8, "A long summary sentence. " * 40):
         out = _compile(_data(summary=summary), tmp_path / "r.pdf")
-        skills, experience = _y_of(out, "SKILLS"), _y_of(out, "Experience")
+        skills, experience = _y_of(out, "SKILLS"), _y_of(out, "EXPERIENCE")
         assert abs(skills - experience) < 4
 
 
@@ -137,3 +166,40 @@ def test_bundled_icons_and_notice_exist_next_to_the_template():
     names = {p.stem for p in ICONS.glob("*.svg")}
     assert {"link", "phone", "globe", "linkedin", "github", "googlescholar", "spotify"} <= names
     assert (ICONS / "NOTICE.md").is_file()
+
+
+def _job_gap_ratio(pdf: Path) -> float:
+    """Distance from the first bullet to the next job title, in body-size units."""
+    return (_y_of(pdf, "Bullet 0") - _y_of(pdf, "Role1")) / _bullet_size(pdf)
+
+
+def test_gaps_between_jobs_grow_with_the_left_over_height(tmp_path):
+    short = _compile(_data(bullets=1, extra_jobs=1), tmp_path / "short.pdf")
+    full = _compile(_data(bullets=1, extra_jobs=1, filler=40), tmp_path / "full.pdf")
+    assert page_count(short) == page_count(full) == 1
+    assert _job_gap_ratio(short) > _job_gap_ratio(full)
+
+
+def test_spread_gap_is_capped(tmp_path):
+    out = _compile(_data(bullets=1, extra_jobs=1), tmp_path / "r.pdf")
+    # Cap: 3 gap units of 0.3cm (25.5pt) on top of a normal gap of a few lines.
+    assert (_y_of(out, "Bullet 0") - _y_of(out, "Role1")) < 25.5 + 6 * _bullet_size(out)
+
+
+def test_content_stays_on_one_page_whatever_the_spreading(tmp_path):
+    for jobs in (0, 1, 3):
+        out = _compile(_data(bullets=3, extra_jobs=jobs, projects=2), tmp_path / "r.pdf")
+        assert page_count(out) == 1
+
+
+def test_no_projects_frees_height_for_a_bigger_size(tmp_path):
+    with_projects = _compile(_data(bullets=30, projects=6), tmp_path / "with.pdf")
+    without = _compile(_data(bullets=30, projects=0), tmp_path / "without.pdf")
+    assert page_count(with_projects) == page_count(without) == 1
+    assert _bullet_size(without) >= _bullet_size(with_projects)
+    assert _bullet_size(without) > _bullet_size(with_projects)
+
+
+def test_size_cap_is_eleven_points(tmp_path):
+    out = _compile(_data(bullets=1), tmp_path / "r.pdf")
+    assert _bullet_size(out) == 11
