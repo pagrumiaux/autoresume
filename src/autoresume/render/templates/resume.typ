@@ -82,6 +82,11 @@
     labels: visible-skills.filter(s => s.category == key).map(s => s.label),
   ))
 }
+// Only the first character of the first label of a group is uppercased; the other labels are
+// printed exactly as given.
+#let capitalize-first(labels) = labels.enumerate().map(((i, s)) => if i == 0 and s.len() > 0 {
+  upper(s.first()) + s.slice(s.first().len())
+} else { s })
 #let summary = d.at("summary", default: none)
 
 // The whole resume at body size `b`. Every other size, spacing and inset scales with it.
@@ -139,7 +144,7 @@
         #for (i, g) in skill-groups.enumerate() [
           #v(if i > 0 { 0.4em + us } else { 0pt })
           #text(weight: "bold")[#g.title] \
-          #text(fill: muted)[#g.labels.join(", ")]
+          #text(fill: muted)[#capitalize-first(g.labels).join(", ")]
         ]
       ]
     }

@@ -29,6 +29,7 @@ def _data(
     skills: int = 1,
     education: int = 0,
     role: str = "Dev",
+    groups: list[list[str]] | None = None,
 ) -> dict:
     sentence = " ".join(["word"] * words)
     return {
@@ -42,7 +43,11 @@ def _data(
         "headline": "Headline",
         "summary": summary,
         "skills": [
-            {"label": f"Skill {i} with a long label", "category": f"cat{i}"} for i in range(skills)
+            {"label": label, "category": f"cat{c}"}
+            for c, labels in enumerate(
+                groups or [[f"Skill {i} with a long label"] for i in range(skills)]
+            )
+            for label in labels
         ],
         "education": [
             {
@@ -261,3 +266,18 @@ def test_summary_is_one_point_bigger_than_the_body(tmp_path):
     out = _compile(_data(summary="Summary line"), tmp_path / "r.pdf")
     PdfReader(io.BytesIO(out.read_bytes())).pages[0].extract_text(visitor_text=visit)
     assert sizes["Summary line"] == sizes["Bullet 0"] + 1
+
+
+def test_only_the_first_skill_label_of_a_group_is_capitalised(tmp_path):
+    groups = [["supervised learning", "pyTorch", "PyTorch", "git"], ["deep learning", "Spark"]]
+    out = _compile(_data(groups=groups), tmp_path / "r.pdf")
+    text = _text(out)
+    assert "Supervised learning, pyTorch, PyTorch, git" in text
+    assert "Deep learning, Spark" in text
+    assert ", Git" not in text
+    assert "Supervised Learning" not in text
+
+
+def test_an_already_capitalised_first_skill_label_is_unchanged(tmp_path):
+    out = _compile(_data(groups=[["PyTorch", "numpy"]]), tmp_path / "r.pdf")
+    assert "PyTorch, numpy" in _text(out)
