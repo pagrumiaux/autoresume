@@ -21,7 +21,7 @@ from autoresume.agents.interview import (
 from autoresume.agents.interview_areas import InterviewAreasError, load_interview_areas
 from autoresume.agents.tailor import TailoringError, tailor
 from autoresume.bank.loader import BankLoadError, load_bank
-from autoresume.bank.schema import Experience, Project
+from autoresume.bank.schema import Archetype, Bank, Experience, Project
 from autoresume.bank.writer import write_draft
 from autoresume.llm.client import LLMClient, LLMResult
 from autoresume.render.render import render as render_pdf
@@ -42,6 +42,31 @@ def _fail(message: str) -> NoReturn:
     raise SystemExit(1)
 
 
+def _check_lang(lang: str) -> None:
+    """Exit unless `lang` is 'en' or 'fr'."""
+    if lang not in ("en", "fr"):
+        _fail(f"Invalid --lang {lang!r}: expected 'en' or 'fr'.")
+
+
+def _data_dir() -> Path:
+    """Return $AUTORESUME_DATA_DIR, or exit if it is not set."""
+    env = os.environ.get("AUTORESUME_DATA_DIR")
+    if not env:
+        _fail("AUTORESUME_DATA_DIR is not set.")
+    return Path(env)
+
+
+def _load_archetype(data_dir: Path, archetype: str) -> tuple[Bank, Archetype]:
+    """Load the bank and pick `archetype`, exiting with a message on any failure."""
+    try:
+        loaded, archetypes = load_bank(data_dir)
+    except BankLoadError as exc:
+        _fail(f"Invalid bank: {exc}")
+    if archetype not in archetypes:
+        _fail(f"Unknown archetype {archetype!r}. Available: {', '.join(sorted(archetypes))}")
+    return loaded, archetypes[archetype]
+
+
 @app.command()
 def render(
     archetype: Annotated[str, typer.Option(help="Archetype id to render.")],
@@ -52,20 +77,14 @@ def render(
     ] = None,
 ) -> None:
     """Render the resume of an archetype to a PDF."""
-    if lang not in ("en", "fr"):
-        _fail(f"Invalid --lang {lang!r}: expected 'en' or 'fr'.")
+    _check_lang(lang)
     if bank is None:
         env = os.environ.get("AUTORESUME_DATA_DIR")
         if not env:
             _fail("No bank given: pass --bank or set AUTORESUME_DATA_DIR.")
         bank = Path(env)
-    try:
-        loaded, archetypes = load_bank(bank)
-    except BankLoadError as exc:
-        _fail(f"Invalid bank: {exc}")
-    if archetype not in archetypes:
-        _fail(f"Unknown archetype {archetype!r}. Available: {', '.join(sorted(archetypes))}")
-    render_pdf(loaded, archetypes[archetype], lang, out)
+    loaded, chosen = _load_archetype(bank, archetype)
+    render_pdf(loaded, chosen, lang, out)
     typer.echo(f"Wrote {out}")
 
 
@@ -103,20 +122,11 @@ def tailor_command(
     model: Annotated[str, typer.Option(help="Model id.")] = DEFAULT_MODEL,
 ) -> None:
     """Tailor an archetype to a job description and save a new application folder."""
-    if lang not in ("en", "fr"):
-        _fail(f"Invalid --lang {lang!r}: expected 'en' or 'fr'.")
-    env = os.environ.get("AUTORESUME_DATA_DIR")
-    if not env:
-        _fail("AUTORESUME_DATA_DIR is not set.")
-    data_dir = Path(env)
+    _check_lang(lang)
+    data_dir = _data_dir()
     if not jd.is_file():
         _fail(f"Job description not found: {jd}")
-    try:
-        loaded, archetypes = load_bank(data_dir)
-    except BankLoadError as exc:
-        _fail(f"Invalid bank: {exc}")
-    if archetype not in archetypes:
-        _fail(f"Unknown archetype {archetype!r}. Available: {', '.join(sorted(archetypes))}")
+    loaded, base = _load_archetype(data_dir, archetype)
 
     client = _UsageClient(_make_client())  # before the folder: a missing API key leaves nothing
     folder = data_dir / "applications" / f"{date.today().isoformat()}_{name}"
@@ -129,7 +139,7 @@ def tailor_command(
     (folder / "job_description.md").write_text(jd_text, encoding="utf-8")
 
     try:
-        decision = tailor(jd_text, loaded, archetypes[archetype], client, model)
+        decision = tailor(jd_text, loaded, base, client, model)
     except TailoringError as exc:
         shutil.rmtree(folder)  # nothing worth keeping yet: let the user retry with the same name
         _fail(f"Tailoring failed: {exc}")
@@ -140,7 +150,7 @@ def tailor_command(
         f"Model {model}: {client.input_tokens} input tokens, "
         f"{client.output_tokens} output tokens, cost ${client.cost_usd:.4f}"
     )
-    pages = render_decision(loaded, archetypes[archetype], decision, lang, folder / "resume.pdf")
+    pages = render_decision(loaded, base, decision, lang, folder / "resume.pdf")
     if pages != 1:
         _fail(f"Resume is {pages} pages, expected 1. Files kept in {folder}")
     typer.echo(f"Wrote {folder}")
@@ -201,10 +211,7 @@ def _read_text(label: str) -> str:
 
 def _add_interview(kind: type[Experience] | type[Project], model: str) -> None:
     """Run the interview for one entry type, then draft, revise and save."""
-    env = os.environ.get("AUTORESUME_DATA_DIR")
-    if not env:
-        _fail("AUTORESUME_DATA_DIR is not set.")
-    data_dir = Path(env)
+    data_dir = _data_dir()
     try:
         loaded, _ = load_bank(data_dir)
         areas = load_interview_areas(data_dir)
