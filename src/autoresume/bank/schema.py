@@ -211,6 +211,8 @@ class Archetype(Strict):
     # the model validator then demands them for a root archetype.
     description: str | None = None
     headline: Text | None = None
+    # Optional profile summary printed under the headline; a root may omit it (nothing printed).
+    summary: Text | None = None
     skills_order: list[str] | None = None
     bullets: list[str] | ListDelta | None = None
     projects: list[str] | None = None

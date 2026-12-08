@@ -3,6 +3,9 @@ description: Roles centred on building and running data pipelines.
 headline:
   fr: Ingénieur données, pipelines fiables
   en: Data engineer, reliable pipelines
+summary:
+  fr: Ingénieur données, pipelines fiables et tableaux de bord pour des équipes métier.
+  en: Data engineer building reliable pipelines and dashboards for business teams.
 skills_order:
   [python, sql, scala, bash, r, data-pipelines, data-modeling, statistics, forecasting,
    visualization, teamwork, mentoring, project-management, communication]

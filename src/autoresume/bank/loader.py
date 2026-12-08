@@ -107,7 +107,7 @@ def merge_archetype(variant: Archetype, parent: Archetype) -> Archetype:
     the parent's list: `remove` first, then `add` items not already present are appended.
     """
     merged: dict[str, Any] = {}
-    for name in ("description", "headline", "skills_order", "projects", "profile_links"):
+    for name in ("description", "headline", "summary", "skills_order", "projects", "profile_links"):
         own = getattr(variant, name)
         value = getattr(parent, name) if own is None else own
         merged[name] = list(value) if isinstance(value, list) else value

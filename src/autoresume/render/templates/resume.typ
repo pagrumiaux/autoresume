@@ -3,7 +3,8 @@
 // Every key must be present; null is allowed only for phone, topic and end. Optional: category_titles {category id: heading}, used for skill headings
 // (fallback: built-in languages/data titles, then the raw category id).
 // Overflow flows to a second page; the page-count check of P0.S12 catches it.
-// Keys: lang ("fr"|"en"), name, phone, links [{label, url}], headline,
+// Keys: lang ("fr"|"en"), name, phone, links [{label, url}], headline, summary (optional, may be
+// absent or null: nothing is printed),
 // skills [{label, category}], education [{institution, degree, topic, start, end}],
 // experiences [{org, role, start, end, bullets}], projects [{name, bullets}].
 // Skills of category "soft" are never printed (they only tag bullets for selection).
@@ -120,6 +121,12 @@
 
 #let main = block(inset: (x: 1cm, y: 1.2cm), width: 100%)[
   #text(size: 13pt, style: "italic", fill: accent)[#d.headline]
+
+  #let summary = d.at("summary", default: none)
+  #if summary != none and summary != "" [
+    #v(0.2em)
+    #summary
+  ]
 
   #main-section(titles.experience)[
     #for exp in d.experiences [

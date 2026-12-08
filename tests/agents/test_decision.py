@@ -186,3 +186,20 @@ def test_valid_decision_inherits_headline_description_and_signals() -> None:
     assert resolved.headline == base.headline
     assert resolved.description == base.description
     assert resolved.signals == base.signals
+
+
+def test_decision_setting_summary_is_rejected() -> None:
+    """A decision that sets `summary` raises, naming the field (inherited from the base)."""
+    with pytest.raises(ValidationError, match="summary"):
+        _validate({"summary": {"fr": "Inventé", "en": "Made up"}})
+
+
+def test_valid_decision_inherits_the_base_summary() -> None:
+    """A bullets-only decision resolves with the base summary."""
+    base = _base().model_copy(update={"summary": {"fr": "Résumé", "en": "Summary"}})
+    context = {"bank": _big_bank(), "archetypes": {"base": base}}
+    decision = TailoringDecision.model_validate(
+        {"id": "job-1", "extends": "base", "bullets": {"add": ["b8"], "remove": ["b0"]}},
+        context=context,
+    )
+    assert decision.resolved({"base": base}).summary == base.summary

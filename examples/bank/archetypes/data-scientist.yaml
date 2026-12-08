@@ -3,6 +3,9 @@ description: Roles centred on modelling and forecasting.
 headline:
   fr: Analyste quantitatif, modèles de prévision
   en: Quantitative analyst, forecasting models
+summary:
+  fr: Analyste quantitatif, trois ans de modèles de prévision et de statistiques appliquées.
+  en: Quantitative analyst with three years of forecasting models and applied statistics.
 skills_order:
   [forecasting, statistics, python, r, visualization, sql, data-modeling, data-pipelines,
    scala, bash, communication, teamwork, mentoring, project-management]
