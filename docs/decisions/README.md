@@ -3,7 +3,7 @@
 One short file per lasting decision: a library, a data format, an architecture choice, a pattern others should reuse. Not for choices that only matter inside one PR (those go in the PR's "Decisions" section).
 
 - File name: `YYYY-MM-DD-<slug>.md`. Dates instead of numbers, so parallel PRs never pick the same name.
-- Written by `/jam` (with plan changes) and by task-runners (when a PR makes a choice beyond its task).
+- Written by `/compose` (with plan changes) and by task-runners (when a PR makes a choice beyond its task).
 - `Area:` is the category. `grep -H "^- Area:" docs/decisions/*.md` gives a one-line index of all records; agents use it to find the ones about the code they change, and read only those.
 - To change a decision, add a new record that supersedes the old one, and set the old one's status to `superseded by <file>`.
 
