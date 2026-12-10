@@ -134,25 +134,24 @@ def test_check_drift_of_an_unchanged_draft_is_zero():
 
 
 @pytest.mark.parametrize(
-    ("name", "args"),
+    ("name", "args", "fragment"),
     [
-        ("search_bank", {}),
-        ("search_bank", {"query": 3}),
-        ("render_draft", {}),
-        ("render_draft", {"decision": "not an object"}),
-        ("check_drift", {}),
-        ("check_drift", {"decision": {"id": "d", "extends": "no-such-base"}}),
+        ("search_bank", {}, "query"),
+        ("search_bank", {"query": 3}, "query"),
+        ("render_draft", {}, "decision"),
+        ("render_draft", {"decision": "not an object"}, "decision"),
+        ("check_drift", {}, "decision"),
+        ("check_drift", {"decision": {"id": "d", "extends": "no-such-base"}}, "extends"),
     ],
 )
-def test_invalid_arguments_return_an_error_dict(name, args):
-    result = _call(name, args, _context())
-    assert isinstance(result.get("error"), str) and result["error"]
+def test_invalid_arguments_return_an_error_dict(name, args, fragment):
+    assert fragment in _call(name, args, _context())["error"]
 
 
 @pytest.mark.parametrize("name", sorted(NAMES))
 def test_malformed_json_returns_an_error_dict(name):
     result = run_tool(name, "{not json", _context())
-    assert isinstance(result.get("error"), str)
+    assert "json" in result["error"].lower()
 
 
 def test_unknown_tool_name_returns_an_error_dict():
@@ -276,4 +275,34 @@ def test_render_draft_with_an_unknown_language_returns_an_error_dict():
     context = _context()
     context.lang = "xx"
     result = _call("render_draft", {"decision": SHORT}, context)
-    assert isinstance(result.get("error"), str)
+    assert "unknown language" in result["error"]
+    assert "'xx'" in result["error"]
+
+
+def test_check_drift_counts_distinct_ids_like_the_decision_rule():
+    decision = {**SHORT, "bullets": {"add": ["toy-bullet", "toy-bullet"], "remove": []}}
+    result = _call("check_drift", {"decision": decision}, _context())
+    assert result["added"] == ["toy-bullet"]
+    assert result["drift"] == 1
+
+
+@pytest.mark.parametrize("query", ["", " ", "  \t\n"])
+def test_blank_query_returns_an_error_dict(query):
+    result = _call("search_bank", {"query": query}, _context())
+    assert "query" in result["error"]
+
+
+def test_search_ignores_whitespace_around_the_query():
+    padded = _call("search_bank", {"query": "  python "}, _context())
+    assert _ids(padded) == ["acme-script", "python", "toy-bullet"]
+
+
+def test_an_unexpected_failure_is_logged_and_returned_as_an_error(monkeypatch, caplog):
+    def boom(*args, **kwargs):
+        raise RuntimeError("typst exploded")
+
+    monkeypatch.setattr("autoresume.agents.tools.render_decision_report", boom)
+    result = _call("render_draft", {"decision": SHORT}, _context())
+    assert "typst exploded" in result["error"]
+    assert "RuntimeError" in result["error"]
+    assert "typst exploded" in caplog.text

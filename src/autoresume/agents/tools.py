@@ -16,13 +16,14 @@ decision return an `{"error": ...}` dict, and so does any failure inside a tool 
 error, an unknown language): the loop never crashes on a tool call.
 """
 
+import logging
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
 from autoresume.agents.decision import MAX_BULLET_SWAPS, TailoringDecision
 from autoresume.bank import Archetype, Bank
@@ -32,6 +33,10 @@ from autoresume.render.fit import FitRange
 from autoresume.render.tailored import render_decision_report
 
 # Prompt text the model reads: written by the user in P2.S6.
+LANGUAGES = ("fr", "en")
+
+logger = logging.getLogger(__name__)
+
 TOOL_DESCRIPTIONS: dict[str, str] = {
     "search_bank": "TODO(PA): describe search_bank for the model.",
     "render_draft": "TODO(PA): describe render_draft for the model.",
@@ -54,7 +59,7 @@ class SearchArgs(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    query: str = Field(min_length=1)
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class DecisionArgs(BaseModel):
@@ -175,6 +180,7 @@ def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     whether the drift is above it. A decision over the limit is reported with its numbers, not
     rejected: the drift rule of `TailoringDecision` is not applied here. The other checks stay:
     `extends` must be the base and every id must exist in the bank, or an error is returned.
+    This only reports numbers: `render_draft` is the real validity check of a decision.
     """
     _check_extends(args.decision, context)
     variant = Archetype.model_validate(args.decision)
@@ -182,6 +188,10 @@ def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     resolved = merge_archetype(variant, context.base)
     base_ids = referenced_ids(context.base.bullets)
     new_ids = referenced_ids(resolved.bullets)
+    # Keep in sync with TailoringDecision._check_drift: it counts distinct ids (sets), so
+    # duplicates in a list must not raise the drift here either.
+    base_ids = list(dict.fromkeys(base_ids))
+    new_ids = list(dict.fromkeys(new_ids))
     added = [i for i in new_ids if i not in base_ids]
     removed = [i for i in base_ids if i not in new_ids]
     drift = max(len(added), len(removed))
@@ -219,14 +229,20 @@ def tool_specs() -> list[dict[str, Any]]:
 def run_tool(name: str, arguments: str, context: ToolContext) -> dict[str, Any]:
     """Dispatch a tool call by name; `arguments` is the JSON string the model sent.
 
-    Never raises: an unknown tool, malformed JSON, invalid arguments or any failure inside the
-    tool (a render error, an unknown language) return `{"error": message}`.
+    Never raises: an unknown tool, malformed JSON, invalid arguments, an invalid decision or an
+    unknown language return `{"error": message}`. Any other failure inside a tool (a render
+    error, a bug) is logged with its traceback and also returned as an error dict.
     """
     if name not in _TOOLS:
         return {"error": f"unknown tool {name!r}; expected one of {sorted(_TOOLS)}"}
     model, function = _TOOLS[name]
     try:
         args = model.model_validate_json(arguments)
+        if context.lang not in LANGUAGES:
+            raise ValueError(f"unknown language {context.lang!r}; expected one of {LANGUAGES}")
         return function(args, context)
-    except Exception as error:  # the loop must never crash on a tool call
-        return {"error": str(error) or type(error).__name__}
+    except (ValidationError, ValueError) as error:  # expected: the model can fix its call
+        return {"error": str(error)}
+    except Exception as error:  # unexpected: keep the loop alive but do not hide the bug
+        logger.exception("tool %s failed", name)
+        return {"error": f"{type(error).__name__}: {error}"}
