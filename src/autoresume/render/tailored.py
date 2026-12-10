@@ -22,3 +22,14 @@ def render_decision(
     resolved = decision.resolved({archetype.id: archetype})
     render(bank, resolved, lang, out)
     return page_count(out)
+
+
+def render_decision_report(
+    bank: Bank,
+    archetype: Archetype,
+    decision: TailoringDecision,
+    lang: str,
+    out: Path,
+) -> tuple[int, float]:
+    """Write the PDF like `render_decision`; return (page count, body size in points)."""
+    raise NotImplementedError
