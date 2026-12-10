@@ -20,7 +20,7 @@ import pytest
 
 from autoresume.agents.decision import MAX_BULLET_SWAPS
 from autoresume.agents.tools import TOOL_DESCRIPTIONS, ToolContext, run_tool, tool_specs
-from autoresume.bank import load_bank
+from autoresume.bank import Bank, load_bank
 from autoresume.render.fit import FitRange
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -113,13 +113,6 @@ def test_render_draft_too_empty_hints_to_add_content_to_the_named_column():
     assert "\n" not in result["hint"]
 
 
-def test_render_draft_of_an_overflowing_draft_reports_two_or_more_pages():
-    decision = json.loads((FIXTURES / "render" / "overflow.json").read_text())
-    result = _call("render_draft", {"decision": decision}, _context(render=True))
-    assert result["pages"] >= 2
-    assert "error" not in result
-
-
 # check_drift
 
 
@@ -202,7 +195,85 @@ def test_tool_specs_name_the_arguments_of_each_tool():
 def test_render_draft_of_an_overflowing_draft_is_an_overflow_with_a_page_count_hint():
     decision = json.loads((FIXTURES / "render" / "overflow.json").read_text())
     result = _call("render_draft", {"decision": decision}, _context(render=True))
+    assert "error" not in result
+    assert result["pages"] >= 2
     assert (result["status"], result["column"]) == ("overflow", None)
     assert str(result["pages"]) in result["hint"]
     assert "remove" in result["hint"].lower()
     assert "\n" not in result["hint"]
+
+
+def _ml_context() -> ToolContext:
+    """The fake bank plus a skill `ml` (id differs from its label) tagging a new bullet."""
+    context = _context()
+    data = context.bank.model_dump(mode="json")
+    data["skills"].append(
+        {
+            "id": "ml",
+            "label": {"fr": "Apprentissage automatique", "en": "Machine learning"},
+            "category": "ai",
+        }
+    )
+    data["projects"][0]["bullets"].append(
+        {
+            "id": "toy-ml",
+            "tags": ["ml"],
+            "text": {"fr": "Entraîné un modèle.", "en": "Trained a model."},
+        }
+    )
+    return ToolContext(bank=Bank.model_validate(data), base=context.base, fit_range=FitRange())
+
+
+def test_search_matches_french_text_in_an_english_context_and_returns_english_text():
+    result = _call("search_bank", {"query": "collègues"}, _context())
+    assert [(m["id"], m["text"]) for m in result["matches"]] == [
+        ("acme-team", "Worked with three colleagues on an internal redesign.")
+    ]
+
+
+def test_search_matches_the_french_label_of_a_skill():
+    result = _call("search_bank", {"query": "travail en équipe"}, _context())
+    assert _ids(result) == ["acme-team", "teamwork"]
+    assert {m["text"] for m in result["matches"] if m["id"] == "teamwork"} == {"Teamwork"}
+
+
+@pytest.mark.parametrize("query", ["machine learning", "apprentissage automatique"])
+def test_search_finds_bullets_through_the_label_of_their_tag_skill(query):
+    result = _call("search_bank", {"query": query}, _ml_context())
+    assert _ids(result) == ["ml", "toy-ml"]
+
+
+def test_empty_query_returns_an_error_dict():
+    assert "error" in _call("search_bank", {"query": ""}, _context())
+
+
+def test_check_drift_over_the_limit_returns_the_numbers_not_an_error():
+    ids = [f"b{i}" for i in range(MAX_BULLET_SWAPS + 1)]
+    context = _context()
+    data = context.bank.model_dump(mode="json")
+    data["projects"][0]["bullets"] += [
+        {"id": i, "tags": [], "text": {"fr": "x", "en": "x"}} for i in ids
+    ]
+    context = ToolContext(bank=Bank.model_validate(data), base=context.base, fit_range=FitRange())
+    decision = {**SHORT, "bullets": {"add": ids, "remove": []}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert "error" not in result
+    assert result["added"] == ids
+    assert (result["drift"], result["limit"]) == (MAX_BULLET_SWAPS + 1, MAX_BULLET_SWAPS)
+    assert result["over_limit"] is True
+
+
+def test_check_drift_within_the_limit_is_not_over_limit():
+    assert _call("check_drift", {"decision": SHORT}, _context())["over_limit"] is False
+
+
+def test_wrong_extends_error_names_the_expected_base():
+    result = _call("check_drift", {"decision": {"id": "d", "extends": "other"}}, _context())
+    assert "developer" in result["error"]
+
+
+def test_render_draft_with_an_unknown_language_returns_an_error_dict():
+    context = _context()
+    context.lang = "xx"
+    result = _call("render_draft", {"decision": SHORT}, context)
+    assert isinstance(result.get("error"), str)

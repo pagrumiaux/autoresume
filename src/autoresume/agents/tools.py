@@ -12,8 +12,8 @@ arguments and the `ToolContext` and returns a JSON-serialisable dict. `_TOOLS` p
 name. `tool_specs()` builds the OpenAI-format definitions sent to the model from `_TOOLS` and
 `TOOL_DESCRIPTIONS`. `run_tool()` validates the model's JSON arguments with the argument model
 and calls the function. An unknown tool name, malformed JSON, invalid arguments or an invalid
-decision (all pydantic validation errors) return an `{"error": ...}` dict instead of raising;
-any other failure, such as a render error, still raises.
+decision return an `{"error": ...}` dict, and so does any failure inside a tool (a render
+error, an unknown language): the loop never crashes on a tool call.
 """
 
 import tempfile
@@ -22,10 +22,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from autoresume.agents.decision import MAX_BULLET_SWAPS, TailoringDecision
 from autoresume.bank import Archetype, Bank
+from autoresume.bank.loader import merge_archetype
 from autoresume.bank.schema import referenced_ids
 from autoresume.render.fit import FitRange
 from autoresume.render.tailored import render_decision_report
@@ -53,7 +54,7 @@ class SearchArgs(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    query: str
+    query: str = Field(min_length=1)
 
 
 class DecisionArgs(BaseModel):
@@ -64,14 +65,24 @@ class DecisionArgs(BaseModel):
     decision: dict[str, Any]
 
 
+def _check_extends(decision: dict[str, Any], context: ToolContext) -> None:
+    """Raise a ValueError naming the expected base id if `extends` is not the base archetype."""
+    if decision.get("extends") != context.base.id:
+        raise ValueError(
+            f"extends must be {context.base.id!r} (the base archetype), "
+            f"got {decision.get('extends')!r}"
+        )
+
+
 def _parse_decision(args: DecisionArgs, context: ToolContext) -> TailoringDecision:
     """Turn the model's decision JSON into a `TailoringDecision` checked against the bank.
 
     Receives the validated arguments and the context; the base archetype is the only archetype
     `extends` may name. Returns the decision. Raises a pydantic `ValidationError` if the
-    decision breaks a rule (unknown id, too much drift, free text set...); `run_tool` turns it
-    into an error dict.
+    decision breaks a rule (unknown id, too much drift, free text set...) and a `ValueError`
+    naming the expected base id if `extends` is wrong; `run_tool` turns both into an error dict.
     """
+    _check_extends(args.decision, context)
     return TailoringDecision.model_validate(
         args.decision,
         context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
@@ -79,29 +90,34 @@ def _parse_decision(args: DecisionArgs, context: ToolContext) -> TailoringDecisi
 
 
 def _search_bank(args: SearchArgs, context: ToolContext) -> dict[str, Any]:
-    """Find bank entries whose text contains the query.
+    """Find bank entries that mention the query.
 
-    The query is a free string, matched case-insensitively as a substring. It is compared with:
-    a bullet's text (in the context language) and tags, a project's name (a plain string, the
-    same in every language) and a skill's
-    id and label. Returns `{"matches": [{"id": str, "text": str}, ...]}`: bullets first, then
-    projects, then skills, in bank order; `text` is the bullet text, project name or skill label.
-    Bullet ids and project ids are not searched. An empty list means no match.
+    The query is a free non-empty string, matched case-insensitively as a substring, in French
+    and in English whatever the context language. A bullet matches on its text, its tags and the
+    labels of its tag skills; a project on its name (a plain string, the same in every language);
+    a skill on its id and label.
+
+    Returns `{"matches": [{"id": str, "text": str}, ...]}`: bullets first, then projects, then
+    skills, in bank order. `text` is the bullet text or skill label in the context language, or
+    the project name. Bullet ids and project ids are not searched. An empty list means no match.
     """
     needle = args.query.lower()
     lang = context.lang
+    skills = {s.id: s for s in context.bank.skills}
     matches: list[dict[str, str]] = []
     for bullet in context.bank.bullets():
-        text = getattr(bullet.text, lang)
-        if any(needle in s.lower() for s in [text, *bullet.tags]):
-            matches.append({"id": bullet.id, "text": text})
+        haystack = [bullet.text.fr, bullet.text.en, *bullet.tags]
+        for tag in bullet.tags:
+            if tag in skills:
+                haystack += [skills[tag].label.fr, skills[tag].label.en]
+        if any(needle in h.lower() for h in haystack):
+            matches.append({"id": bullet.id, "text": getattr(bullet.text, lang)})
     for project in context.bank.projects:
         if needle in project.name.lower():
             matches.append({"id": project.id, "text": project.name})
     for skill in context.bank.skills:
-        label = getattr(skill.label, lang)
-        if any(needle in s.lower() for s in (skill.id, label)):
-            matches.append({"id": skill.id, "text": label})
+        if any(needle in h.lower() for h in (skill.id, skill.label.fr, skill.label.en)):
+            matches.append({"id": skill.id, "text": getattr(skill.label, lang)})
     return {"matches": matches}
 
 
@@ -125,10 +141,10 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     """Render the decision to a throwaway PDF and report how well it fills the page.
 
     Returns `{"pages", "body_size", "blank_main", "blank_side", "status", "column", "hint"}`:
-    page count, body size in points, the blank of each column
-    (fraction, 0 to 1, of the page's content height), the
-    `FitRange` verdict ("ok", "cramped", "too_empty") with the column it names or None, and a
-    hint. A draft of 2 or more pages is not judged by the fit range: status "overflow", no column.
+    page count, body size in points, the blank of each column (fraction, 0 to 1, of the page's
+    content height), the `FitRange` verdict ("ok", "cramped", "too_empty") with the column it
+    names or None, and a hint. A draft of 2 or more pages is not judged by the fit range:
+    status "overflow", no column.
     """
     decision = _parse_decision(args, context)
     with tempfile.TemporaryDirectory() as folder:
@@ -154,20 +170,27 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
 def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     """Compare the decision's bullets with the base archetype's.
 
-    Returns `{"added", "removed", "drift", "limit"}`: the bullet ids added to and removed from
-    the base, the drift (the larger of the two counts) and `MAX_BULLET_SWAPS`, the limit.
+    Returns `{"added", "removed", "drift", "limit", "over_limit"}`: the bullet ids added to and
+    removed from the base, the drift (the larger of the two counts), `MAX_BULLET_SWAPS` and
+    whether the drift is above it. A decision over the limit is reported with its numbers, not
+    rejected: the drift rule of `TailoringDecision` is not applied here. The other checks stay:
+    `extends` must be the base and every id must exist in the bank, or an error is returned.
     """
-    decision = _parse_decision(args, context)
-    resolved = decision.resolved({context.base.id: context.base})
+    _check_extends(args.decision, context)
+    variant = Archetype.model_validate(args.decision)
+    context.bank.check_archetype(variant)
+    resolved = merge_archetype(variant, context.base)
     base_ids = referenced_ids(context.base.bullets)
     new_ids = referenced_ids(resolved.bullets)
     added = [i for i in new_ids if i not in base_ids]
     removed = [i for i in base_ids if i not in new_ids]
+    drift = max(len(added), len(removed))
     return {
         "added": added,
         "removed": removed,
-        "drift": max(len(added), len(removed)),
+        "drift": drift,
         "limit": MAX_BULLET_SWAPS,
+        "over_limit": drift > MAX_BULLET_SWAPS,
     }
 
 
@@ -196,8 +219,8 @@ def tool_specs() -> list[dict[str, Any]]:
 def run_tool(name: str, arguments: str, context: ToolContext) -> dict[str, Any]:
     """Dispatch a tool call by name; `arguments` is the JSON string the model sent.
 
-    Never raises on bad input: an unknown tool, malformed JSON or invalid arguments return
-    `{"error": message}`.
+    Never raises: an unknown tool, malformed JSON, invalid arguments or any failure inside the
+    tool (a render error, an unknown language) return `{"error": message}`.
     """
     if name not in _TOOLS:
         return {"error": f"unknown tool {name!r}; expected one of {sorted(_TOOLS)}"}
@@ -205,5 +228,5 @@ def run_tool(name: str, arguments: str, context: ToolContext) -> dict[str, Any]:
     try:
         args = model.model_validate_json(arguments)
         return function(args, context)
-    except ValidationError as error:
-        return {"error": str(error)}
+    except Exception as error:  # the loop must never crash on a tool call
+        return {"error": str(error) or type(error).__name__}
