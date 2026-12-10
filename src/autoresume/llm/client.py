@@ -19,6 +19,17 @@ class LLMError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    """One tool call of a reply; `arguments` is None when `parse_error` is set."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any] | None
+    raw_arguments: str
+    parse_error: str | None = None
+
+
+@dataclass(frozen=True)
 class LLMResult:
     """Text of a completion with its usage (tokens are None when the response has no usage)."""
 
@@ -27,6 +38,29 @@ class LLMResult:
     output_tokens: int | None
     cost_usd: float | None
     latency_s: float
+    tool_calls: Sequence[ToolCall] = ()
+    finish_reason: str | None = None
+
+
+def _parse_tool_call(call: Any) -> ToolCall:
+    raw = call.function.arguments or ""
+    arguments: dict[str, Any] | None = None
+    error: str | None = None
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            arguments = parsed
+        else:
+            error = f"arguments are not a JSON object: {type(parsed).__name__}"
+    except json.JSONDecodeError as exc:
+        error = f"invalid JSON: {exc}"
+    return ToolCall(
+        id=call.id,
+        name=call.function.name,
+        arguments=arguments,
+        raw_arguments=raw,
+        parse_error=error,
+    )
 
 
 def _default_log_path() -> Path:
@@ -58,9 +92,12 @@ class LLMClient:
         model: str,
         step: str,
         json_schema: dict[str, Any] | None = None,
+        tools: Sequence[dict[str, Any]] | None = None,
     ) -> LLMResult:
         """Send one chat request; append one line to the call log."""
         kwargs: dict[str, Any] = {}
+        if tools:
+            kwargs["tools"] = list(tools)
         if json_schema is not None:
             kwargs["response_format"] = {
                 "type": "json_schema",
@@ -89,24 +126,33 @@ class LLMClient:
         latency = time.perf_counter() - start
         usage = response.usage
         cost = (usage.model_extra or {}).get("cost") if usage else None
+        choice = response.choices[0]
+        tool_calls = [
+            _parse_tool_call(c)
+            for c in (choice.message.tool_calls or [])
+            if getattr(c, "function", None) is not None
+        ]
         result = LLMResult(
-            text=response.choices[0].message.content or "",
+            text=choice.message.content or "",
             input_tokens=usage.prompt_tokens if usage else None,
             output_tokens=usage.completion_tokens if usage else None,
             cost_usd=float(cost) if cost is not None else None,
             latency_s=latency,
+            tool_calls=tool_calls,
+            finish_reason=choice.finish_reason,
         )
-        self._write(
-            {
-                "provider": PROVIDER,
-                "model": model,
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "cost": result.cost_usd,
-                "latency": result.latency_s,
-                "step": step,
-            }
-        )
+        entry: dict[str, Any] = {
+            "provider": PROVIDER,
+            "model": model,
+            "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens,
+            "cost": result.cost_usd,
+            "latency": result.latency_s,
+            "step": step,
+        }
+        if tool_calls:
+            entry["tool_calls"] = [c.name for c in tool_calls]
+        self._write(entry)
         return result
 
     def _write(self, entry: dict[str, Any]) -> None:
@@ -119,7 +165,7 @@ class LLMClient:
 class FakeLLMClient:
     """Returns queued responses in order and records the requests."""
 
-    responses: list[str]
+    responses: list[str | LLMResult]
     requests: list[dict[str, Any]] = field(default_factory=list)
 
     def complete(
@@ -129,11 +175,21 @@ class FakeLLMClient:
         model: str,
         step: str,
         json_schema: dict[str, Any] | None = None,
+        tools: Sequence[dict[str, Any]] | None = None,
     ) -> LLMResult:
-        """Record the request and return the next queued text."""
+        """Record the request and return the next queued reply (text or full result)."""
         self.requests.append(
-            {"messages": list(messages), "model": model, "step": step, "json_schema": json_schema}
+            {
+                "messages": list(messages),
+                "model": model,
+                "step": step,
+                "json_schema": json_schema,
+                "tools": list(tools) if tools is not None else None,
+            }
         )
         if not self.responses:
             raise RuntimeError("FakeLLMClient has no queued response left")
-        return LLMResult(self.responses.pop(0), 0, 0, None, 0.0)
+        reply = self.responses.pop(0)
+        if isinstance(reply, LLMResult):
+            return reply
+        return LLMResult(reply, 0, 0, None, 0.0)
