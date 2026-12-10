@@ -71,6 +71,7 @@ def _prompt_detail(usage: Any, name: str) -> int | None:
     if details is None:
         return None
     value = getattr(details, name, None)
+    # The openai SDK keeps fields it does not model (e.g. `cache_write_tokens`) as extra fields.
     if value is None:
         value = (getattr(details, "model_extra", None) or {}).get(name)
     return int(value) if value is not None else None
