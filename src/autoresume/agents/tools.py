@@ -1,4 +1,12 @@
-"""Read-only tools of the tailoring loop."""
+"""Read-only tools of the tailoring loop.
+
+Each tool is two things: an argument model (a Pydantic class whose JSON schema becomes the
+tool's `parameters` in the definition sent to the model) and a function that takes the validated
+arguments and the `ToolContext` and returns a JSON-serialisable dict. `_TOOLS` pairs them by tool
+name. `tool_specs()` builds the OpenAI-format definitions sent to the model from `_TOOLS` and
+`TOOL_DESCRIPTIONS`. `run_tool()` validates the model's JSON arguments with the argument model,
+calls the function and turns any failure into an `{"error": ...}` dict instead of raising.
+"""
 
 import tempfile
 from collections.abc import Callable
@@ -49,6 +57,13 @@ class DecisionArgs(BaseModel):
 
 
 def _parse_decision(args: DecisionArgs, context: ToolContext) -> TailoringDecision:
+    """Turn the model's decision JSON into a `TailoringDecision` checked against the bank.
+
+    Receives the validated arguments and the context; the base archetype is the only archetype
+    `extends` may name. Returns the decision. Raises a pydantic `ValidationError` if the
+    decision breaks a rule (unknown id, too much drift, free text set...); `run_tool` turns it
+    into an error dict.
+    """
     return TailoringDecision.model_validate(
         args.decision,
         context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
@@ -56,6 +71,14 @@ def _parse_decision(args: DecisionArgs, context: ToolContext) -> TailoringDecisi
 
 
 def _search_bank(args: SearchArgs, context: ToolContext) -> dict[str, Any]:
+    """Find bank entries whose text contains the query.
+
+    The query is a free string, matched case-insensitively as a substring, in the context
+    language only. It is compared with: a bullet's text and tags, a project's name, a skill's
+    id and label. Returns `{"matches": [{"id": str, "text": str}, ...]}`: bullets first, then
+    projects, then skills, in bank order; `text` is the bullet text, project name or skill label.
+    An empty list means no match.
+    """
     needle = args.query.lower()
     lang = context.lang
     matches: list[dict[str, str]] = []
@@ -74,6 +97,12 @@ def _search_bank(args: SearchArgs, context: ToolContext) -> dict[str, Any]:
 
 
 def _hint(pages: int, status: str, column: str | None) -> str:
+    """One-line advice for the model, from the page count, the status and the named column.
+
+    "overflow" names the page count and asks to remove content; "cramped" asks to remove
+    content and names the column; "too_empty" asks to add content to the named column. Returns
+    "" for "ok".
+    """
     if status == "overflow":
         return f"The draft takes {pages} pages: remove content to fit one page."
     if status == "cramped":
@@ -84,6 +113,13 @@ def _hint(pages: int, status: str, column: str | None) -> str:
 
 
 def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
+    """Render the decision to a throwaway PDF and report how well it fills the page.
+
+    Returns `{"pages", "body_size", "blank_main", "blank_side", "status", "column", "hint"}`:
+    page count, body size in points, the blank of each column (fraction of the page), the
+    `FitRange` verdict ("ok", "cramped", "too_empty") with the column it names or None, and a
+    hint. A draft of 2 or more pages is not judged by the fit range: status "overflow", no column.
+    """
     decision = _parse_decision(args, context)
     with tempfile.TemporaryDirectory() as folder:
         report = render_decision_report(
@@ -106,6 +142,11 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
 
 
 def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
+    """Compare the decision's bullets with the base archetype's.
+
+    Returns `{"added", "removed", "drift", "limit"}`: the bullet ids added to and removed from
+    the base, the drift (the larger of the two counts) and `MAX_BULLET_SWAPS`, the limit.
+    """
     decision = _parse_decision(args, context)
     resolved = decision.resolved({context.base.id: context.base})
     base_ids = referenced_ids(context.base.bullets)
