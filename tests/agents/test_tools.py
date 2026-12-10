@@ -197,3 +197,12 @@ def test_tool_specs_name_the_arguments_of_each_tool():
     assert "query" in params["search_bank"]["properties"]
     for name in ("render_draft", "check_drift"):
         assert "decision" in params[name]["properties"]
+
+
+def test_render_draft_of_an_overflowing_draft_is_an_overflow_with_a_page_count_hint():
+    decision = json.loads((FIXTURES / "render" / "overflow.json").read_text())
+    result = _call("render_draft", {"decision": decision}, _context(render=True))
+    assert (result["status"], result["column"]) == ("overflow", None)
+    assert str(result["pages"]) in result["hint"]
+    assert "remove" in result["hint"].lower()
+    assert "\n" not in result["hint"]
