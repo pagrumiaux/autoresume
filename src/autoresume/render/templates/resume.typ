@@ -207,10 +207,18 @@
   let chosen = if fit == none { candidates.last() } else { fit }
   [#metadata(chosen / 1pt) <body-size>]
   if fit == none {
+    // Page 1 is full: no blank.
+    [#metadata((main: 0.0, side: 0.0)) <blanks>]
     build(candidates.last(), 0pt, 0pt)
   } else {
     let um = gaps.find(g => fits(fit, g, 0pt, part: "main"))
     let us = gaps.find(g => fits(fit, 0pt, g, part: "side"))
+    // Empty height of each column once its gaps are at the cap, as a fraction of the page height
+    // (a column alone is measured with the other one left empty).
+    let blank(u, part) = calc.max(0.0, 1.0 - measure(width: size.width, build(
+      fit, if part == "main" { u } else { 0pt }, if part == "side" { u } else { 0pt }, part: part,
+    )).height / size.height)
+    [#metadata((main: blank(um, "main"), side: blank(us, "side"))) <blanks>]
     build(fit, um, us)
   }
 })

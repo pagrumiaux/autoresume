@@ -101,18 +101,33 @@ def render(bank: Bank, archetype: Archetype, lang: str, out: Path) -> None:
     )
 
 
-def body_size(bank: Bank, archetype: Archetype, lang: str) -> float:
-    """Return the body size (points) the template settles on, read from the compiled document."""
+def _query(bank: Bank, archetype: Archetype, lang: str, label: str):
+    """Return the value of the metadata `label` of the compiled document."""
     data = _build_data(bank, archetype, lang)
     value = typst.query(
         str(TEMPLATE),
-        "<body-size>",
+        label,
         field="value",
         one=True,
         root=str(ROOT),
         sys_inputs={"data": json.dumps(data)},
     )
-    return float(json.loads(value))
+    return json.loads(value)
+
+
+def body_size(bank: Bank, archetype: Archetype, lang: str) -> float:
+    """Return the body size (points) the template settles on, read from the compiled document."""
+    return float(_query(bank, archetype, lang, "<body-size>"))
+
+
+def column_blanks(bank: Bank, archetype: Archetype, lang: str) -> tuple[float, float]:
+    """Return the (main, sidebar) blank of page 1 as fractions of the page height.
+
+    Read from the compiled document: the empty height of each column once its gaps are at their
+    cap. 0 when page 1 is full.
+    """
+    blanks = _query(bank, archetype, lang, "<blanks>")
+    return float(blanks["main"]), float(blanks["side"])
 
 
 def page_count(pdf: Path) -> int:
