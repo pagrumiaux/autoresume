@@ -14,6 +14,9 @@
 
 #let d = json(bytes(sys.inputs.data))
 #let fr = d.lang == "fr"
+// Calibration option (set only by scripts/calibrate_fit.py): thin red line at the measured bottom
+// of each column on page 1. Off by default.
+#let calibrate = sys.inputs.at("calibrate", default: none) != none
 
 #let titles = if fr {
   (skills: "Compétences", education: "Formation", experience: "Expérience", projects: "Projets",
@@ -196,6 +199,20 @@
   )
 }
 
+// Red lines at the bottom of the content of each column (page 1), `blank-*` being the fraction of
+// the page height left empty below it. Placed on the page, so they do not move the layout.
+#let marks(size, blank-main, blank-side) = {
+  let red = 0.6pt + rgb("#ff0000")
+  let at(blank, x, len) = place(
+    top + left,
+    dx: x,
+    dy: calc.min(size.height * (1 - blank), size.height - 1pt),
+    line(length: len, stroke: red),
+  )
+  at(blank-side, 0pt, 6.2cm)
+  at(blank-main, 6.2cm, size.width - 6.2cm)
+}
+
 // Largest candidate that fits the page height; the minimum (no spreading) when none does. With
 // the size fixed, each column then takes the largest gap unit that still fits the page.
 #context layout(size => {
@@ -209,6 +226,7 @@
   if fit == none {
     // Page 1 is full: no blank.
     [#metadata((main: 0.0, side: 0.0)) <blanks>]
+    if calibrate { marks(size, 0.0, 0.0) }
     build(candidates.last(), 0pt, 0pt)
   } else {
     let um = gaps.find(g => fits(fit, g, 0pt, part: "main"))
@@ -218,7 +236,9 @@
     let blank(u, part) = calc.max(0.0, 1.0 - measure(width: size.width, build(
       fit, if part == "main" { u } else { 0pt }, if part == "side" { u } else { 0pt }, part: part,
     )).height / size.height)
-    [#metadata((main: blank(um, "main"), side: blank(us, "side"))) <blanks>]
+    let (bm, bs) = (blank(um, "main"), blank(us, "side"))
+    [#metadata((main: bm, side: bs)) <blanks>]
+    if calibrate { marks(size, bm, bs) }
     build(fit, um, us)
   }
 })
