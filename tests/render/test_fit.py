@@ -5,6 +5,7 @@ too empty, so the tools and the stop rule share one verdict.
 """
 
 import pytest
+
 from autoresume.render.fit import FitRange, FitReport, FitVerdict
 
 

@@ -32,5 +32,23 @@ class FitRange:
         self.max_blank_side = max_blank_side
 
     def check(self, report: FitReport) -> FitVerdict:
-        """Judge a one-page report."""
-        raise NotImplementedError
+        """Judge a one-page report.
+
+        Cramped (body text below the minimum) wins over too empty. A cramped verdict names the
+        column with the smaller blank (the fuller one); a tie names the main column. Too empty
+        names the main column first when both are over their limit.
+
+        Raises:
+            ValueError: if the report is not exactly one page.
+        """
+        if report.pages != 1:
+            raise ValueError(f"only one-page reports can be judged, got {report.pages} pages")
+
+        if report.body_size < self.min_body_size:
+            column = "main" if report.blank_main <= report.blank_side else "side"
+            return FitVerdict("cramped", column)
+        if report.blank_main > self.max_blank_main:
+            return FitVerdict("too_empty", "main")
+        if report.blank_side > self.max_blank_side:
+            return FitVerdict("too_empty", "side")
+        return FitVerdict("ok", None)
