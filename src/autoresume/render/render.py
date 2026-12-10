@@ -90,15 +90,19 @@ def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
     }
 
 
-def render(bank: Bank, archetype: Archetype, lang: str, out: Path) -> None:
-    """Write the resume PDF of `archetype` in `lang` ("fr" or "en") to `out`."""
+def render(
+    bank: Bank, archetype: Archetype, lang: str, out: Path, *, mark_columns: bool = False
+) -> None:
+    """Write the resume PDF of `archetype` in `lang` ("fr" or "en") to `out`.
+
+    `mark_columns` (calibration only, off by default) draws a thin red line at the measured bottom
+    of each column on page 1; the layout is unchanged.
+    """
     data = _build_data(bank, archetype, lang)
-    typst.compile(
-        str(TEMPLATE),
-        output=str(out),
-        root=str(ROOT),
-        sys_inputs={"data": json.dumps(data)},
-    )
+    inputs = {"data": json.dumps(data)}
+    if mark_columns:
+        inputs["calibrate"] = "1"
+    typst.compile(str(TEMPLATE), output=str(out), root=str(ROOT), sys_inputs=inputs)
 
 
 def _query(bank: Bank, archetype: Archetype, lang: str, label: str):
