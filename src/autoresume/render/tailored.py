@@ -4,7 +4,7 @@ from pathlib import Path
 
 from autoresume.agents.decision import TailoringDecision
 from autoresume.bank.schema import Archetype, Bank
-from autoresume.render.render import page_count, render
+from autoresume.render.render import body_size, page_count, render
 
 
 def render_decision(
@@ -32,4 +32,6 @@ def render_decision_report(
     out: Path,
 ) -> tuple[int, float]:
     """Write the PDF like `render_decision`; return (page count, body size in points)."""
-    raise NotImplementedError
+    resolved = decision.resolved({archetype.id: archetype})
+    render(bank, resolved, lang, out)
+    return page_count(out), body_size(bank, resolved, lang)

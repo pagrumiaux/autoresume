@@ -203,6 +203,9 @@
     measure(width: size.width, build(b, um, us, part: part)).height <= size.height
   )
   let fit = candidates.find(b => fits(b, 0pt, 0pt))
+  // The chosen body size (points) is exposed as metadata for `render_decision_report`.
+  let chosen = if fit == none { candidates.last() } else { fit }
+  [#metadata(chosen / 1pt) <body-size>]
   if fit == none {
     build(candidates.last(), 0pt, 0pt)
   } else {
