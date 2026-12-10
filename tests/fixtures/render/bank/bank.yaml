@@ -13,6 +13,186 @@ skills:
   - id: teamwork
     label: {fr: Travail en équipe, en: Teamwork}
     category: soft
+  - id: data-0
+    label: {fr: Compétence data 0, en: Skill data 0}
+    category: data
+  - id: data-1
+    label: {fr: Compétence data 1, en: Skill data 1}
+    category: data
+  - id: data-2
+    label: {fr: Compétence data 2, en: Skill data 2}
+    category: data
+  - id: data-3
+    label: {fr: Compétence data 3, en: Skill data 3}
+    category: data
+  - id: data-4
+    label: {fr: Compétence data 4, en: Skill data 4}
+    category: data
+  - id: data-5
+    label: {fr: Compétence data 5, en: Skill data 5}
+    category: data
+  - id: data-6
+    label: {fr: Compétence data 6, en: Skill data 6}
+    category: data
+  - id: data-7
+    label: {fr: Compétence data 7, en: Skill data 7}
+    category: data
+  - id: data-8
+    label: {fr: Compétence data 8, en: Skill data 8}
+    category: data
+  - id: data-9
+    label: {fr: Compétence data 9, en: Skill data 9}
+    category: data
+  - id: languages-0
+    label: {fr: Compétence languages 0, en: Skill languages 0}
+    category: languages
+  - id: languages-1
+    label: {fr: Compétence languages 1, en: Skill languages 1}
+    category: languages
+  - id: languages-2
+    label: {fr: Compétence languages 2, en: Skill languages 2}
+    category: languages
+  - id: languages-3
+    label: {fr: Compétence languages 3, en: Skill languages 3}
+    category: languages
+  - id: languages-4
+    label: {fr: Compétence languages 4, en: Skill languages 4}
+    category: languages
+  - id: languages-5
+    label: {fr: Compétence languages 5, en: Skill languages 5}
+    category: languages
+  - id: languages-6
+    label: {fr: Compétence languages 6, en: Skill languages 6}
+    category: languages
+  - id: languages-7
+    label: {fr: Compétence languages 7, en: Skill languages 7}
+    category: languages
+  - id: languages-8
+    label: {fr: Compétence languages 8, en: Skill languages 8}
+    category: languages
+  - id: languages-9
+    label: {fr: Compétence languages 9, en: Skill languages 9}
+    category: languages
+  - id: tools-0
+    label: {fr: Compétence tools 0, en: Skill tools 0}
+    category: tools
+  - id: tools-1
+    label: {fr: Compétence tools 1, en: Skill tools 1}
+    category: tools
+  - id: tools-2
+    label: {fr: Compétence tools 2, en: Skill tools 2}
+    category: tools
+  - id: tools-3
+    label: {fr: Compétence tools 3, en: Skill tools 3}
+    category: tools
+  - id: tools-4
+    label: {fr: Compétence tools 4, en: Skill tools 4}
+    category: tools
+  - id: tools-5
+    label: {fr: Compétence tools 5, en: Skill tools 5}
+    category: tools
+  - id: tools-6
+    label: {fr: Compétence tools 6, en: Skill tools 6}
+    category: tools
+  - id: tools-7
+    label: {fr: Compétence tools 7, en: Skill tools 7}
+    category: tools
+  - id: tools-8
+    label: {fr: Compétence tools 8, en: Skill tools 8}
+    category: tools
+  - id: tools-9
+    label: {fr: Compétence tools 9, en: Skill tools 9}
+    category: tools
+  - id: cloud-0
+    label: {fr: Compétence cloud 0, en: Skill cloud 0}
+    category: cloud
+  - id: cloud-1
+    label: {fr: Compétence cloud 1, en: Skill cloud 1}
+    category: cloud
+  - id: cloud-2
+    label: {fr: Compétence cloud 2, en: Skill cloud 2}
+    category: cloud
+  - id: cloud-3
+    label: {fr: Compétence cloud 3, en: Skill cloud 3}
+    category: cloud
+  - id: cloud-4
+    label: {fr: Compétence cloud 4, en: Skill cloud 4}
+    category: cloud
+  - id: cloud-5
+    label: {fr: Compétence cloud 5, en: Skill cloud 5}
+    category: cloud
+  - id: cloud-6
+    label: {fr: Compétence cloud 6, en: Skill cloud 6}
+    category: cloud
+  - id: cloud-7
+    label: {fr: Compétence cloud 7, en: Skill cloud 7}
+    category: cloud
+  - id: cloud-8
+    label: {fr: Compétence cloud 8, en: Skill cloud 8}
+    category: cloud
+  - id: cloud-9
+    label: {fr: Compétence cloud 9, en: Skill cloud 9}
+    category: cloud
+  - id: ml-0
+    label: {fr: Compétence ml 0, en: Skill ml 0}
+    category: ml
+  - id: ml-1
+    label: {fr: Compétence ml 1, en: Skill ml 1}
+    category: ml
+  - id: ml-2
+    label: {fr: Compétence ml 2, en: Skill ml 2}
+    category: ml
+  - id: ml-3
+    label: {fr: Compétence ml 3, en: Skill ml 3}
+    category: ml
+  - id: ml-4
+    label: {fr: Compétence ml 4, en: Skill ml 4}
+    category: ml
+  - id: ml-5
+    label: {fr: Compétence ml 5, en: Skill ml 5}
+    category: ml
+  - id: ml-6
+    label: {fr: Compétence ml 6, en: Skill ml 6}
+    category: ml
+  - id: ml-7
+    label: {fr: Compétence ml 7, en: Skill ml 7}
+    category: ml
+  - id: ml-8
+    label: {fr: Compétence ml 8, en: Skill ml 8}
+    category: ml
+  - id: ml-9
+    label: {fr: Compétence ml 9, en: Skill ml 9}
+    category: ml
+  - id: web-0
+    label: {fr: Compétence web 0, en: Skill web 0}
+    category: web
+  - id: web-1
+    label: {fr: Compétence web 1, en: Skill web 1}
+    category: web
+  - id: web-2
+    label: {fr: Compétence web 2, en: Skill web 2}
+    category: web
+  - id: web-3
+    label: {fr: Compétence web 3, en: Skill web 3}
+    category: web
+  - id: web-4
+    label: {fr: Compétence web 4, en: Skill web 4}
+    category: web
+  - id: web-5
+    label: {fr: Compétence web 5, en: Skill web 5}
+    category: web
+  - id: web-6
+    label: {fr: Compétence web 6, en: Skill web 6}
+    category: web
+  - id: web-7
+    label: {fr: Compétence web 7, en: Skill web 7}
+    category: web
+  - id: web-8
+    label: {fr: Compétence web 8, en: Skill web 8}
+    category: web
+  - id: web-9
+    label: {fr: Compétence web 9, en: Skill web 9}
+    category: web
 
 education:
   - institution: Université d'Exemple
