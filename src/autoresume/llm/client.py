@@ -40,6 +40,8 @@ class LLMResult:
     latency_s: float
     tool_calls: Sequence[ToolCall] = ()
     finish_reason: str | None = None
+    cached_tokens: int | None = None
+    cache_write_tokens: int | None = None
 
 
 def _parse_tool_call(call: Any) -> ToolCall:
@@ -61,6 +63,18 @@ def _parse_tool_call(call: Any) -> ToolCall:
         raw_arguments=raw,
         parse_error=error,
     )
+
+
+def _prompt_detail(usage: Any, name: str) -> int | None:
+    """Read a prompt-token detail (e.g. `cached_tokens`) when the provider reports it."""
+    details = getattr(usage, "prompt_tokens_details", None) if usage else None
+    if details is None:
+        return None
+    value = getattr(details, name, None)
+    # The openai SDK keeps fields it does not model (e.g. `cache_write_tokens`) as extra fields.
+    if value is None:
+        value = (getattr(details, "model_extra", None) or {}).get(name)
+    return int(value) if value is not None else None
 
 
 def _default_log_path() -> Path:
@@ -140,6 +154,8 @@ class LLMClient:
             latency_s=latency,
             tool_calls=tool_calls,
             finish_reason=choice.finish_reason,
+            cached_tokens=_prompt_detail(usage, "cached_tokens"),
+            cache_write_tokens=_prompt_detail(usage, "cache_write_tokens"),
         )
         entry: dict[str, Any] = {
             "provider": PROVIDER,
@@ -149,6 +165,8 @@ class LLMClient:
             "cost": result.cost_usd,
             "latency": result.latency_s,
             "step": step,
+            "cached_tokens": result.cached_tokens,
+            "cache_write_tokens": result.cache_write_tokens,
         }
         if tool_calls:
             entry["tool_calls"] = [c.name for c in tool_calls]
