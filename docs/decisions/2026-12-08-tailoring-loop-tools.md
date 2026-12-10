@@ -1,7 +1,7 @@
 # The tailoring loop ends with a submit tool and a soft text-size target
 - Date: 2026-12-08
 - Area: agents, llm, render
-- Status: accepted
+- Status: superseded by 2026-12-10-tailoring-fit-range.md
 - Source: /compose, phase 2
 
 ## Context

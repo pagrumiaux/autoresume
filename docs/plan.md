@@ -408,14 +408,65 @@ Each later phase is added here with `/jam` before it starts.
   - the size is read from the compiled document (for example a Typst `metadata` value and a query), not recomputed in Python
 - test_first: true
 
+### P2.S12 — Report the blank left in each column
+- goal: Rendering a decision also reports how much of the page each column leaves empty once the gaps are at their cap, so the loop can tell a too-empty page from a well-filled one at 11pt.
+- depends_on: [P2.S2]
+- touches: [src/autoresume/render/, tests/render/, tests/fixtures/render/]
+- read_first: [src/autoresume/render/templates/resume.typ, src/autoresume/render/tailored.py, docs/decisions/2026-12-10-tailoring-fit-range.md#decision]
+- acceptance:
+  - `render_decision_report` returns a `FitReport` with `pages`, `body_size`, `blank_main` and `blank_side`, each blank being the empty height of that column on page 1 as a fraction of the page's content height, between 0 and 1; the blanks are read from the compiled document like the body size, not recomputed in Python
+  - a new fixture `tests/fixtures/render/sparse.json` (most bullets removed) reports 1 page, 11pt and `blank_main` above 0.2; `medium.json` reports `blank_main` and `blank_side` below 0.05; `overflow.json` reports 0 for both blanks (page 1 is full)
+  - the existing tests of `render_decision_report` are updated to the new return type and still check the same values; `render_decision` keeps its signature and behaviour
+- test_first: true
+- notes: If a measured value misses a bound above, change the fixture's content, not the bound.
+
+### P2.S16 — The fit range and its verdict
+- goal: A `FitRange` holds the limits of a good page and judges a `FitReport` as ok, cramped or too empty, so the tools and the stop rule share one verdict.
+- depends_on: [P2.S12]
+- touches: [src/autoresume/render/fit.py, tests/render/test_fit.py]
+- read_first: [docs/decisions/2026-12-10-tailoring-fit-range.md#decision]
+- acceptance:
+  - `FitRange` in `src/autoresume/render/fit.py` holds `min_body_size` (default 10.0), `max_blank_main` and `max_blank_side` (default 0.10 each)
+  - `FitRange.check(report)` returns a `FitVerdict` with `status` (`"ok"`, `"cramped"` or `"too_empty"`) and `column` (`"main"`, `"side"` or None); a report with more than one page is not judged (`ValueError`); `cramped` wins over `too_empty`, and `main` wins over `side` when both columns are too empty; each case is tested
+- size: S
+- test_first: true
+
+### P2.S13 — Fit calibration script
+- goal: A script renders a series of resumes from your real bank, from dense to sparse, and writes a table of their fit numbers with an empty label column, so you can label them and we read the good range from your labels.
+- depends_on: [P2.S12]
+- touches: [scripts/calibrate_fit.py, tests/test_calibrate_fit.py]
+- read_first: [scripts/try_interview.py, src/autoresume/agents/decision.py]
+- acceptance:
+  - `uv run python scripts/calibrate_fit.py` reads the bank from `AUTORESUME_DATA_DIR` and exits non-zero with a message when it is unset; it writes only under `$AUTORESUME_DATA_DIR/calibration/<YYYY-MM-DD>/`
+  - for each archetype and each of `fr` and `en`, it renders the archetype's own selection, then up to 4 variants each adding one more bank bullet (bullets not yet selected, in bank order), then up to 4 variants each removing one more bullet (from the end of the archetype's selection), ignoring the drift limit; each PDF is named `<archetype>-<lang>-<variant>.pdf` with variants such as `base`, `add2`, `remove3`
+  - `fit.csv` has one row per PDF with the columns `file, archetype, lang, variant, pages, body_size, blank_main, blank_side, label`, where `label` is empty
+  - a test runs the script on the fake bank in a temporary data dir and checks the file names and the CSV rows; no file is written inside the repo
+- test_first: true
+- notes: Privacy: the PDFs and the CSV hold real resume content and must stay in the data dir.
+
+### P2.S14 — [Human] Label the calibration resumes
+- goal: You look at the calibration PDFs and label each one, so the limits of a good page (minimum body size, maximum blank per column) come from what you find readable.
+- depends_on: [P2.S13]
+- acceptance:
+  - every row of `fit.csv` has a `label` of `too_dense`, `good` or `too_empty` (the file stays in `autoresume-data`)
+  - the issue closing this task gives the minimum body size and the maximum blank for the main column and the sidebar read from the labels, and the rows that contradict them, if any
+
+### P2.S15 — Set the fit range from the labels
+- goal: The `FitRange` defaults take the values you read from the labelled calibration, so the loop aims for pages you find readable.
+- depends_on: [P2.S16, P2.S14]
+- touches: [src/autoresume/render/fit.py, tests/render/test_fit.py]
+- acceptance:
+  - the defaults of `FitRange` equal the values given in the issue closing P2.S14, and a test pins them
+- size: S
+
 ### P2.S3 — Read-only tools for the tailoring loop
 - goal: The functions the model may call to look around (search the bank, render a draft and report its fit, check drift), their argument schemas, their OpenAI-format definitions and a dispatcher, so the loop you write only routes calls and results.
-- depends_on: [P2.S2]
+- depends_on: [P2.S16]
 - touches: [src/autoresume/agents/tools.py, tests/agents/test_tools.py]
-- read_first: [src/autoresume/agents/decision.py, docs/decisions/2026-12-08-tailoring-loop-tools.md#decision]
+- read_first: [src/autoresume/agents/decision.py, docs/decisions/2026-12-10-tailoring-fit-range.md#decision]
 - acceptance:
   - `search_bank(query)` matches case-insensitively as a substring of the text, tags or skills of bullets, projects and skills, and returns their ids and text; tests check the exact id list for at least two queries on the fake bank
-  - `render_draft` returns the page count and body size of a draft decision; `check_drift` returns the added and removed bullet ids, the drift and the limit
+  - `render_draft` returns the page count, the body size, the blank of each column, the verdict of the tool context's `FitRange` and a one-line hint for a page outside the range (remove content when cramped; add content to the named column when too empty); `check_drift` returns the added and removed bullet ids, the drift and the limit
   - each tool validates its JSON arguments with a Pydantic model and returns a JSON-serialisable dict; invalid arguments return an error dict instead of raising
   - `tool_specs()` builds OpenAI-format tool definitions from the argument models, taking each description from `TOOL_DESCRIPTIONS`, a dict whose values are `TODO(PA)` placeholders
   - `run_tool(name, arguments, context)` dispatches by name; an unknown name returns an error dict
@@ -423,14 +474,15 @@ Each later phase is added here with `/jam` before it starts.
 - notes: Plumbing: the descriptions the model reads are prompt text and stay `TODO(PA)` for P2.S6.
 
 ### P2.S4 — The submit tool and its stop rule
-- goal: The `submit_decision` tool, which validates the final decision and applies the stop rule of the decision record, so the loop knows when the model is done.
+- goal: The `submit_decision` tool, which validates the final decision and applies the stop rule of the decision record (a fit range and a refusal budget), so the loop knows when the model is done.
 - depends_on: [P2.S3]
 - touches: [src/autoresume/agents/tools.py, tests/agents/test_tools.py]
-- read_first: [docs/decisions/2026-12-08-tailoring-loop-tools.md#decision, docs/decisions/2026-12-01-tailoring-decision.md#decision]
+- read_first: [docs/decisions/2026-12-10-tailoring-fit-range.md#decision, docs/decisions/2026-12-01-tailoring-decision.md#decision]
 - acceptance:
-  - an invalid decision returns the validation errors; a decision on 2 or more pages is refused with its page count
-  - a valid one-page decision at or above the target size (10pt, from the tool context) returns "accepted"
-  - a valid one-page decision below the target is refused once with a message asking for room; the refusal is recorded in the tool context (a `refused_small` flag), and the next valid one-page submission is accepted whatever its size; both submissions are tested
+  - an invalid decision returns the validation errors; a decision on 2 or more pages is always refused with its page count
+  - a valid one-page decision inside the tool context's `FitRange` returns "accepted" with `flag` null
+  - a valid one-page decision outside the range is refused with its verdict (`cramped` or `too_empty`, and the column) and the hint, and the tool context's `refusals` count goes up by one; once `refusals` reaches `max_refusals` (default 2, from the tool context), the next valid one-page submission is accepted whatever its fit, with `flag` set to its verdict; a test covers three out-of-range submissions in a row
+  - `refusals` lives in the tool context, which is created fresh (at 0) for each loop run; tested
   - `submit_decision` is registered in `tool_specs()` and `run_tool` with a `TODO(PA)` description
 - test_first: true
 
@@ -438,10 +490,10 @@ Each later phase is added here with `/jam` before it starts.
 - goal: Failing tests, a `TODO(PA)` stub and a learning brief for `tailor_loop`, the hand-written tool loop that turns a job description into a one-page decision, so you can write it in P2.S6 with guidance.
 - depends_on: [P2.S1, P2.S4]
 - touches: [src/autoresume/agents/loop.py, tests/agents/test_loop.py, docs/learning/P2.S6.md]
-- read_first: [docs/decisions/2026-11-25-core-by-user-plumbing-by-agents.md#decision, docs/decisions/2026-12-08-tailoring-loop-tools.md#decision]
+- read_first: [docs/decisions/2026-11-25-core-by-user-plumbing-by-agents.md#decision, docs/decisions/2026-12-10-tailoring-fit-range.md#decision]
 - acceptance:
-  - a stub `tailor_loop(jd, bank, archetype, client, model, limits)` in `src/autoresume/agents/loop.py` with a docstring of the expected behaviour and `TODO(PA)`, and no implementation; `LoopLimits` holds the maximum turns (default 12), the maximum cost (default 0.50 USD) and the target body size (default 10pt)
-  - tests, with a scripted `FakeLLMClient`, cover: each tool call is answered by a tool message carrying its call id; a tool error goes back to the model and is not raised; the loop stops on an accepted `submit_decision`; it raises an error carrying the trace when the turn or cost limit is reached; it returns the decision and a trace (turns, tool calls, total cost, final pages and body size)
+  - a stub `tailor_loop(jd, bank, archetype, client, model, limits)` in `src/autoresume/agents/loop.py` with a docstring of the expected behaviour and `TODO(PA)`, and no implementation; `LoopLimits` holds the maximum turns (default 12), the maximum cost (default 0.50 USD), the fit range (default `FitRange()`) and the maximum refusals (default 2)
+  - tests, with a scripted `FakeLLMClient`, cover: each tool call is answered by a tool message carrying its call id; a tool error goes back to the model and is not raised; the loop stops on an accepted `submit_decision`; it raises an error carrying the trace when the turn or cost limit is reached; it returns the decision and a trace (turns, tool calls, total cost, final pages, body size, blanks and fit flag)
   - each test has a one-line docstring; every test is marked `xfail(strict=True)` and `uv run pytest` passes
   - `docs/learning/P2.S6.md` explains tool calling, message history with tool results, stopping conditions and error handling, links the OpenRouter and OpenAI tool-calling docs and lists common traps, with no solution code
 - test_first: false
@@ -462,8 +514,8 @@ Each later phase is added here with `/jam` before it starts.
 - read_first: [src/autoresume/cli.py]
 - acceptance:
   - without `--loop`, `tailor` behaves as before and its existing tests pass unchanged
-  - with `--loop`, the model comes from the existing `--model` option, and `--max-turns`, `--max-cost` and `--target-size` override the `LoopLimits` defaults; a test checks the values reach `tailor_loop`
-  - the application folder holds the same files as the single call plus `trace.json` (turns, tool calls by name, cost, final pages and body size)
+  - with `--loop`, the model comes from the existing `--model` option, and `--max-turns`, `--max-cost`, `--min-size` and `--max-refusals` override the `LoopLimits` defaults; a test checks the values reach `tailor_loop`
+  - the application folder holds the same files as the single call plus `trace.json` (turns, tool calls by name, cost, final pages, body size, blanks and fit flag)
   - a loop error exits non-zero with its message and still writes `trace.json`
   - tests replace `tailor_loop` with a fake; no real LLM call
 - test_first: true
@@ -498,16 +550,16 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.S11 — [Human] Compare the loop with the single call
 - goal: You run the loop and the single call on the same real job descriptions and decide whether the loop becomes the default, so phase 3 builds on the better one.
-- depends_on: [P2.S7, P2.S10]
+- depends_on: [P2.S7, P2.S10, P2.S15]
 - acceptance:
-  - the issue closing this task gives, for at least 2 real job descriptions: pages, body size, turns, cost and your judgment of each result (notes kept in `autoresume-data`, never in this repo)
-  - it says whether `--loop` becomes the default and whether the 10pt target or the turn and cost limits change; each change is filed as a `Q-` issue
-- notes: Run after caching so costs match what you will pay from now on.
+  - the issue closing this task gives, for at least 2 real job descriptions: pages, body size, blanks, fit flag, turns, cost and your judgment of each result (notes kept in `autoresume-data`, never in this repo)
+  - it says whether `--loop` becomes the default and whether the fit range, the maximum refusals or the turn and cost limits change; each change is filed as a `Q-` issue
+- notes: Run after caching and calibration so costs and fit limits match what you will use from now on. Flagged results show where giving the model template parameters (gap cap, size range) could help.
 
 ### P2.Z — Cleanup
 - goal: Remove duplication and simplify the phase's agent-written code, with no change in behaviour.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9]
-- touches: [src/autoresume/llm/, src/autoresume/render/, src/autoresume/cli.py, src/autoresume/agents/tools.py, tests/]
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16]
+- touches: [src/autoresume/llm/, src/autoresume/render/, src/autoresume/cli.py, src/autoresume/agents/tools.py, scripts/calibrate_fit.py, tests/]
 - acceptance:
   - no duplicated helpers across the phase; all existing tests pass unchanged
   - `gh pr diff <n> --name-only` lists no file under `src/autoresume/agents/` other than `tools.py`, and `TOOL_DESCRIPTIONS` is unchanged
@@ -515,10 +567,10 @@ Each later phase is added here with `/jam` before it starts.
 - notes: Deliberately does not wait for the [Human] code tasks; it leaves your code alone.
 
 ### P2.D — Docs
-- goal: README section for `tailor --loop`, its options and trace file, and the cached tokens in the call log, and a Phase 2 entry in the CHANGELOG.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9]
+- goal: README section for `tailor --loop`, its options and trace file, the fit calibration script, and the cached tokens in the call log, and a Phase 2 entry in the CHANGELOG.
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16]
 - touches: [README.md, CHANGELOG.md]
 - acceptance:
-  - README covers `autoresume tailor --loop` and its limit options, what `trace.json` holds and the cached-token fields of the call log
+  - README covers `autoresume tailor --loop` and its limit options, what `trace.json` holds, how to run and label the fit calibration, and the cached-token fields of the call log
   - CHANGELOG has a Phase 2 entry
 - agent: docs-writer
