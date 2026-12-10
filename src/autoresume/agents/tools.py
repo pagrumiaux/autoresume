@@ -1,11 +1,19 @@
 """Read-only tools of the tailoring loop.
 
+How tool calling works: the model replies with a tool name and a JSON string of arguments; the
+loop calls `run_tool(name, arguments, context)`; the result dict goes back to the model as the
+tool's answer. The three read-only tools are `search_bank` (look up bullets, projects and
+skills), `render_draft` (render a decision and report how well it fills the page) and
+`check_drift` (compare a decision's bullets with the base archetype's).
+
 Each tool is two things: an argument model (a Pydantic class whose JSON schema becomes the
 tool's `parameters` in the definition sent to the model) and a function that takes the validated
 arguments and the `ToolContext` and returns a JSON-serialisable dict. `_TOOLS` pairs them by tool
 name. `tool_specs()` builds the OpenAI-format definitions sent to the model from `_TOOLS` and
-`TOOL_DESCRIPTIONS`. `run_tool()` validates the model's JSON arguments with the argument model,
-calls the function and turns any failure into an `{"error": ...}` dict instead of raising.
+`TOOL_DESCRIPTIONS`. `run_tool()` validates the model's JSON arguments with the argument model
+and calls the function. An unknown tool name, malformed JSON, invalid arguments or an invalid
+decision (all pydantic validation errors) return an `{"error": ...}` dict instead of raising;
+any other failure, such as a render error, still raises.
 """
 
 import tempfile
@@ -73,11 +81,12 @@ def _parse_decision(args: DecisionArgs, context: ToolContext) -> TailoringDecisi
 def _search_bank(args: SearchArgs, context: ToolContext) -> dict[str, Any]:
     """Find bank entries whose text contains the query.
 
-    The query is a free string, matched case-insensitively as a substring, in the context
-    language only. It is compared with: a bullet's text and tags, a project's name, a skill's
+    The query is a free string, matched case-insensitively as a substring. It is compared with:
+    a bullet's text (in the context language) and tags, a project's name (a plain string, the
+    same in every language) and a skill's
     id and label. Returns `{"matches": [{"id": str, "text": str}, ...]}`: bullets first, then
     projects, then skills, in bank order; `text` is the bullet text, project name or skill label.
-    An empty list means no match.
+    Bullet ids and project ids are not searched. An empty list means no match.
     """
     needle = args.query.lower()
     lang = context.lang
@@ -116,7 +125,8 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     """Render the decision to a throwaway PDF and report how well it fills the page.
 
     Returns `{"pages", "body_size", "blank_main", "blank_side", "status", "column", "hint"}`:
-    page count, body size in points, the blank of each column (fraction of the page), the
+    page count, body size in points, the blank of each column
+    (fraction, 0 to 1, of the page's content height), the
     `FitRange` verdict ("ok", "cramped", "too_empty") with the column it names or None, and a
     hint. A draft of 2 or more pages is not judged by the fit range: status "overflow", no column.
     """
