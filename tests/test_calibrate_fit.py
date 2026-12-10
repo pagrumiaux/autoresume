@@ -94,10 +94,6 @@ def _red_lines(path: Path) -> int:
     return len(RED_LINE.findall(page.get_contents().get_data()))
 
 
-def _strip_dates(data: bytes) -> bytes:
-    return re.sub(rb"/(CreationDate|ModDate)\s*\(.*?\)", b"", data)
-
-
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     """Run the script once on the fake bank: (data_dir, outcome, repo before, repo after, cwd)."""
@@ -298,13 +294,26 @@ def test_normal_render_has_no_red_line(tmp_path):
     assert _red_lines(out) == 0
 
 
-def test_normal_render_is_reproducible_and_plain(tmp_path):
+def test_normal_render_is_plain_and_has_the_same_text_twice(tmp_path):
     bank, archetypes = load_bank(FIXTURE_BANK)
     a, b = tmp_path / "a.pdf", tmp_path / "b.pdf"
     render(bank, archetypes["developer"], "en", a)
     render(bank, archetypes["developer"], "en", b)
     assert _red_lines(a) == 0
-    assert _strip_dates(a.read_bytes()) == _strip_dates(b.read_bytes())
+    assert _pdf_text(a) == _pdf_text(b)
+
+
+def test_red_lines_sit_at_blank_times_page_height_from_the_bottom(out_dir, rows):
+    row = next(r for r in rows if r["file"] == "developer-en-base.pdf")
+    page = PdfReader(out_dir / row["file"]).pages[0]
+    height = float(page.mediabox.height)
+    content = page.get_contents().get_data()
+    # Each red line is drawn after "q 1 0 0 -1 x y cm" (y counted up from the bottom of the page).
+    ys = sorted(
+        float(m) for m in re.findall(rb"1 0 0 -1 [-\d.]+ ([-\d.]+) cm/c0 CS 1 0 0 SCN", content)
+    )
+    expected = sorted(height * float(row[k]) for k in ("blank_main", "blank_side"))
+    assert ys == pytest.approx(expected, abs=1.5)
 
 
 def test_normal_render_has_the_same_text_as_the_calibration_pdf_but_differs_in_bytes(

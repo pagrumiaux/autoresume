@@ -4,6 +4,9 @@ Reads the bank from AUTORESUME_DATA_DIR and writes only under
 `$AUTORESUME_DATA_DIR/calibration/<YYYY-MM-DD>/`: one PDF per archetype, language and variant
 (`<archetype>-<lang>-<variant>.pdf`, with a red line at the bottom of each column) and `fit.csv`
 with an empty `label` column to fill in by hand.
+
+Reading the red lines: each marks the bottom of its column's grid cell, which includes the 1.2cm
+bottom inset, so the line sits about 1.2cm below the last line of text.
 """
 
 import csv
@@ -12,7 +15,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from autoresume.bank.loader import load_bank
+from autoresume.bank.loader import BankLoadError, load_bank
 from autoresume.bank.schema import Archetype, Bank
 from autoresume.render.render import body_size, column_blanks, page_count, render
 
@@ -53,7 +56,11 @@ def main() -> int:
         print("AUTORESUME_DATA_DIR is not set: it must name the data directory.", file=sys.stderr)
         return 1
     data_dir = Path(raw).expanduser()
-    bank, archetypes = load_bank(data_dir)
+    try:
+        bank, archetypes = load_bank(data_dir)
+    except (BankLoadError, OSError) as err:
+        print(f"Cannot load the bank from {data_dir}: {err}", file=sys.stderr)
+        return 1
     out_dir = data_dir / "calibration" / date.today().isoformat()
     out_dir.mkdir(parents=True, exist_ok=True)
     rows = []
