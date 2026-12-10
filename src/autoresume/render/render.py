@@ -101,6 +101,20 @@ def render(bank: Bank, archetype: Archetype, lang: str, out: Path) -> None:
     )
 
 
+def body_size(bank: Bank, archetype: Archetype, lang: str) -> float:
+    """Return the body size (points) the template settles on, read from the compiled document."""
+    data = _build_data(bank, archetype, lang)
+    value = typst.query(
+        str(TEMPLATE),
+        "<body-size>",
+        field="value",
+        one=True,
+        root=str(ROOT),
+        sys_inputs={"data": json.dumps(data)},
+    )
+    return float(json.loads(value))
+
+
 def page_count(pdf: Path) -> int:
     """Return the number of pages of the PDF at `pdf`."""
     return len(PdfReader(pdf).pages)
