@@ -69,7 +69,11 @@ def test_custom_limits_are_used_for_each_check():
     assert r.check(_r(size=8.9)).status == "cramped"
 
 
-@pytest.mark.parametrize("pages", [2, 3])
+def test_tie_on_blank_names_main_when_cramped():
+    assert FitRange().check(_r(size=9.0, main=0.05, side=0.05)) == FitVerdict("cramped", "main")
+
+
+@pytest.mark.parametrize("pages", [0, 2, 3])
 def test_more_than_one_page_is_not_judged(pages):
     with pytest.raises(ValueError):
         FitRange().check(_r(pages=pages))

@@ -1,6 +1,6 @@
 """How well a rendered decision fills its page."""
 
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 
 class FitReport(NamedTuple):
@@ -17,16 +17,25 @@ class FitReport(NamedTuple):
 
 
 class FitVerdict(NamedTuple):
-    """Status of a page ("ok", "cramped" or "too_empty") and the column it names, or None."""
+    """Status of a page and the column it names, or None when the status names no column."""
 
-    status: str
-    column: str | None
+    status: Literal["ok", "cramped", "too_empty"]
+    column: Literal["main", "side"] | None
 
 
 class FitRange:
-    """The limits of a good page. Stub: P2.S16 implements it."""
+    """The limits of a good page: a minimum body size and a maximum blank per column.
 
-    def __init__(self, min_body_size=10.0, max_blank_main=0.10, max_blank_side=0.10):
+    The defaults are placeholders until the calibration series sets them. A page is judged
+    with `check`, which returns the verdict the tailoring loop and the tools share.
+    """
+
+    def __init__(
+        self,
+        min_body_size: float = 10.0,
+        max_blank_main: float = 0.10,
+        max_blank_side: float = 0.10,
+    ) -> None:
         self.min_body_size = min_body_size
         self.max_blank_main = max_blank_main
         self.max_blank_side = max_blank_side
