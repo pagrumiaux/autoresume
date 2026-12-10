@@ -19,6 +19,17 @@ class LLMError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    """One tool call of a reply (stub for P2.S1: the task adds the parsing)."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any] | None
+    raw_arguments: str
+    parse_error: str | None = None
+
+
+@dataclass(frozen=True)
 class LLMResult:
     """Text of a completion with its usage (tokens are None when the response has no usage)."""
 
