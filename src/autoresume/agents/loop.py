@@ -65,6 +65,7 @@ def tailor_loop(
     client: LLMClient,
     model: str,
     limits: LoopLimits,
+    lang: str = "en",
 ) -> TailorResult:
     """Tailor `archetype` to the job description `jd` with a tool-calling loop.
 
@@ -72,8 +73,9 @@ def tailor_loop(
 
     - Start a message history with a system prompt and the job description (and the bank
       listing the model may pick from). Build a fresh `ToolContext(bank, archetype,
-      limits.fit_range, max_refusals=limits.max_refusals)` for this run, so the refusal budget
-      never leaks from one run to the next.
+      limits.fit_range, lang, max_refusals=limits.max_refusals)` for this run. `lang` is the
+      resume's language ("fr" or "en"): it goes into the `ToolContext`, so search text and the fit
+      render use it. A fresh context keeps the refusal budget from leaking between runs.
     - Each turn calls `client.complete(messages, model=model, step=LOOP_STEP, tools=tool_specs())`
       and adds one to `trace.turns` and the call's `cost_usd` (None counts as 0) to
       `trace.total_cost`.
@@ -93,7 +95,8 @@ def tailor_loop(
       like any other tool result and the loop goes on.
     - Raise `LoopLimitError` carrying the trace when `limits.max_turns` calls have been made, or
       `trace.total_cost >= limits.max_cost`, without an accepted submission. Never make a call
-      beyond `max_turns`.
+      beyond `max_turns`. The tool calls of the turn that hits the turn limit are still run and
+      recorded in the trace before the error is raised.
     - What to do when the model answers with text and no tool call is your design choice.
     """
     raise NotImplementedError("TODO(PA): write the tailoring loop (P2.S6)")

@@ -190,3 +190,19 @@ def test_the_refusal_budget_is_fresh_in_each_run(bank_and_base, render):
     for _ in range(2):
         result, _ = run(bank_and_base, [reply(submit("s1")), reply(submit("s2"))], limits)
         assert result.trace.turns == 2
+
+
+@XFAIL
+def test_the_language_reaches_the_render(bank_and_base, monkeypatch):
+    """`lang="fr"` is passed on to `render_decision_report` by the fit render."""
+    seen = []
+
+    def fake_render(bank, base, decision, lang, path):
+        seen.append(lang)
+        return SimpleNamespace(**GOOD)
+
+    monkeypatch.setattr("autoresume.agents.tools.render_decision_report", fake_render)
+    bank, base = bank_and_base
+    client = FakeLLMClient([reply(submit())])
+    tailor_loop("A job.", bank, base, client, "m", LoopLimits(), lang="fr")
+    assert seen and set(seen) == {"fr"}
