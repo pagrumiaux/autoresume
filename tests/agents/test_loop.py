@@ -3,7 +3,8 @@
 Goal: the hand-written tool loop that turns a job description into a one-page decision.
 
 Interface assumed: `autoresume.agents.loop` exposes `tailor_loop(jd, bank, archetype, client,
-model, limits) -> TailorResult(decision, trace)`, `LoopLimits(max_turns=12, max_cost=0.50,
+model, limits, lang="en") -> TailorResult(decision, trace)`,
+`LoopLimits(max_turns=12, max_cost=0.50,
 fit_range=FitRange(), max_refusals=2)`, `LoopTrace(turns, tool_calls, total_cost, final_pages,
 body_size, blank_main, blank_side, fit_flag)` and `LoopLimitError` with a `.trace`. The model is
 scripted with `FakeLLMClient`; the render is replaced by a fake report so no Typst call is made.
