@@ -24,7 +24,7 @@ from autoresume.bank import Bank, load_bank
 from autoresume.render.fit import FitRange
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
-NAMES = {"search_bank", "render_draft", "check_drift"}
+NAMES = {"search_bank", "render_draft", "check_drift", "submit_decision"}
 SHORT = {"id": "d", "extends": "developer"}
 
 
@@ -155,7 +155,7 @@ def test_malformed_json_returns_an_error_dict(name):
 
 
 def test_unknown_tool_name_returns_an_error_dict():
-    result = _call("submit_decision", {}, _context())
+    result = _call("finish_everything", {}, _context())
     assert "submit_decision" in result["error"]
 
 
@@ -167,7 +167,7 @@ def test_results_are_json_serialisable():
 # specs
 
 
-def test_descriptions_cover_the_three_tools_as_todo_placeholders():
+def test_descriptions_cover_the_four_tools_as_todo_placeholders():
     assert set(TOOL_DESCRIPTIONS) == NAMES
     assert all("TODO(PA)" in text for text in TOOL_DESCRIPTIONS.values())
 
@@ -333,7 +333,6 @@ def _overflow() -> dict:
     return json.loads((FIXTURES / "render" / "overflow.json").read_text())
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_is_registered_with_a_todo_description():
     """The tool is in `tool_specs()` and `TOOL_DESCRIPTIONS` with a TODO(PA) description."""
     names = {s["function"]["name"] for s in tool_specs()}
@@ -343,7 +342,6 @@ def test_submit_decision_is_registered_with_a_todo_description():
     assert "decision" in params["submit_decision"]["properties"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_with_an_unknown_bullet_id_returns_the_validation_error():
     """An invalid decision returns an error naming the problem, not an acceptance."""
     bad = {**SHORT, "bullets": {"add": ["no-such-bullet"]}}
@@ -352,7 +350,6 @@ def test_submit_decision_with_an_unknown_bullet_id_returns_the_validation_error(
     assert "no-such-bullet" in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_with_the_wrong_extends_returns_an_error():
     """A decision extending something other than the base is invalid."""
     result = _submit(_context(_LOOSE), {"id": "d", "extends": "nope"})
@@ -360,7 +357,6 @@ def test_submit_decision_with_the_wrong_extends_returns_an_error():
     assert "developer" in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_on_two_pages_is_refused_with_its_page_count():
     """A decision on 2 or more pages is refused and the refusal names the page count."""
     context = _context(_LOOSE, render=True)
@@ -370,7 +366,6 @@ def test_submit_decision_on_two_pages_is_refused_with_its_page_count():
     assert str(result["pages"]) in result["hint"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_on_two_pages_is_refused_even_when_the_budget_is_spent():
     """The refusal budget never lets a 2+ page decision through."""
     context = _context(_LOOSE, render=True)
@@ -380,7 +375,6 @@ def test_submit_decision_on_two_pages_is_refused_even_when_the_budget_is_spent()
     assert result["pages"] >= 2
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_inside_the_range_is_accepted_with_no_flag():
     """A valid one-page decision inside the fit range is accepted with flag None."""
     context = _context(_LOOSE)
@@ -391,7 +385,6 @@ def test_submit_decision_inside_the_range_is_accepted_with_no_flag():
     json.dumps(result)
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_too_cramped_is_refused_with_verdict_column_and_hint():
     """A cramped one-page decision is refused with the verdict, the column and the hint."""
     context = _context(_CRAMPED)
@@ -404,7 +397,6 @@ def test_submit_decision_too_cramped_is_refused_with_verdict_column_and_hint():
     assert context.refusals == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_submit_decision_too_empty_is_refused_with_verdict_column_and_hint():
     """A too-empty one-page decision is refused with the verdict, the column and the hint."""
     context = _context(_TOO_EMPTY)
@@ -416,7 +408,6 @@ def test_submit_decision_too_empty_is_refused_with_verdict_column_and_hint():
     assert context.refusals == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_max_refusals_defaults_to_two_and_refusals_to_zero():
     """A fresh context has refusals 0 and max_refusals 2."""
     context = _context()
@@ -424,7 +415,6 @@ def test_max_refusals_defaults_to_two_and_refusals_to_zero():
     assert context.max_refusals == 2
 
 
-@pytest.mark.xfail(strict=True)
 def test_three_out_of_range_submissions_in_a_row_refuse_twice_then_accept_with_a_flag():
     """Two refusals, then the third out-of-range submission is accepted flagged cramped."""
     context = _context(_CRAMPED)
@@ -434,7 +424,6 @@ def test_three_out_of_range_submissions_in_a_row_refuse_twice_then_accept_with_a
     assert context.refusals == 2
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_flag_of_a_forced_acceptance_is_the_too_empty_verdict():
     """After the budget is spent a too-empty page is accepted with flag too_empty."""
     context = _context(_TOO_EMPTY)
@@ -443,7 +432,6 @@ def test_the_flag_of_a_forced_acceptance_is_the_too_empty_verdict():
     assert (result["status"], result["flag"]) == ("accepted", "too_empty")
 
 
-@pytest.mark.xfail(strict=True)
 def test_max_refusals_comes_from_the_context():
     """With max_refusals 0 the first out-of-range submission is accepted with its flag."""
     context = _context(_CRAMPED)
@@ -452,7 +440,6 @@ def test_max_refusals_comes_from_the_context():
     assert (result["status"], result["flag"]) == ("accepted", "cramped")
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_invalid_decision_does_not_use_up_the_refusal_budget():
     """Validation errors are not refusals: the count stays where it was."""
     context = _context(_CRAMPED)
@@ -460,7 +447,6 @@ def test_an_invalid_decision_does_not_use_up_the_refusal_budget():
     assert context.refusals == 0
 
 
-@pytest.mark.xfail(strict=True)
 def test_each_context_starts_at_zero_refusals_whatever_a_previous_run_did():
     """Refusals live in the context: a new context is not affected by an earlier run."""
     first = _context(_CRAMPED)
@@ -470,3 +456,11 @@ def test_each_context_starts_at_zero_refusals_whatever_a_previous_run_did():
     assert second.refusals == 0
     assert _submit(second)["status"] == "refused"
     assert second.refusals == 1
+
+
+def test_a_refused_two_page_decision_does_not_use_up_the_refusal_budget():
+    """2+ pages are always refused and never count toward `refusals`."""
+    context = _context(_LOOSE, render=True)
+    result = _submit(context, _overflow())
+    assert result["verdict"] == "overflow"
+    assert context.refusals == 0
