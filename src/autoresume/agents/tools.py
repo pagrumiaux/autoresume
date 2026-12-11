@@ -2,9 +2,11 @@
 
 How tool calling works: the model replies with a tool name and a JSON string of arguments; the
 loop calls `run_tool(name, arguments, context)`; the result dict goes back to the model as the
-tool's answer. The three read-only tools are `search_bank` (look up bullets, projects and
+tool's answer. Three read-only tools are `search_bank` (look up bullets, projects and
 skills), `render_draft` (render a decision and report how well it fills the page) and
-`check_drift` (compare a decision's bullets with the base archetype's).
+`check_drift` (compare a decision's bullets with the base archetype's). The fourth,
+`submit_decision`, ends the run: it accepts or refuses the final decision by the fit range and
+the refusal budget of the `ToolContext`.
 
 Each tool is two things: an argument model (a Pydantic class whose JSON schema becomes the
 tool's `parameters` in the definition sent to the model) and a function that takes the validated
@@ -41,6 +43,7 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "search_bank": "TODO(PA): describe search_bank for the model.",
     "render_draft": "TODO(PA): describe render_draft for the model.",
     "check_drift": "TODO(PA): describe check_drift for the model.",
+    "submit_decision": "TODO(PA): describe submit_decision for the model.",
 }
 
 
@@ -52,6 +55,8 @@ class ToolContext:
     base: Archetype
     fit_range: FitRange
     lang: str = "en"
+    refusals: int = 0  # out-of-range one-page submissions refused so far in this loop run
+    max_refusals: int = 2  # after this many refusals, the next one-page submission is accepted
 
 
 class SearchArgs(BaseModel):
@@ -142,6 +147,25 @@ def _hint(pages: int, status: str, column: str | None) -> str:
     return ""
 
 
+def _fit_report(args: DecisionArgs, context: ToolContext) -> tuple[Any, str, str | None]:
+    """Parse and render the decision, then judge the page with the fit range.
+
+    Returns `(report, status, column)`: the render report, the verdict ("ok", "cramped",
+    "too_empty", or "overflow" for 2 or more pages) and the column the verdict names or None.
+    Raises like `_parse_decision` if the decision is invalid.
+    """
+    decision = _parse_decision(args, context)
+    with tempfile.TemporaryDirectory() as folder:
+        report = render_decision_report(
+            context.bank, context.base, decision, context.lang, Path(folder) / "draft.pdf"
+        )
+    if report.pages != 1:
+        # FitRange.check only judges one page: a longer draft is reported, not raised.
+        return report, "overflow", None
+    status, column = context.fit_range.check(report)
+    return report, status, column
+
+
 def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     """Render the decision to a throwaway PDF and report how well it fills the page.
 
@@ -151,16 +175,7 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     names or None, and a hint. A draft of 2 or more pages is not judged by the fit range:
     status "overflow", no column.
     """
-    decision = _parse_decision(args, context)
-    with tempfile.TemporaryDirectory() as folder:
-        report = render_decision_report(
-            context.bank, context.base, decision, context.lang, Path(folder) / "draft.pdf"
-        )
-    if report.pages != 1:
-        # FitRange.check only judges one page: a longer draft is reported, not raised.
-        status, column = "overflow", None
-    else:
-        status, column = context.fit_range.check(report)
+    report, status, column = _fit_report(args, context)
     return {
         "pages": report.pages,
         "body_size": report.body_size,
@@ -204,10 +219,40 @@ def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     }
 
 
+def _submit_decision(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
+    """Submit the final decision: accept it or refuse it, by the stop rule of the fit range.
+
+    An invalid decision returns an error (via `run_tool`) and is not a refusal. A decision on 2
+    or more pages is always refused, with its page count in the hint, and does not use the
+    refusal budget. A one-page decision inside the fit range is accepted with `flag` None. A
+    one-page decision outside it is refused while `context.refusals < context.max_refusals`
+    (and `refusals` goes up by one); once the budget is spent it is accepted with `flag` set to
+    its verdict ("cramped" or "too_empty").
+
+    Returns `{"status": "accepted", "flag": None | "cramped" | "too_empty"}` or
+    `{"status": "refused", "verdict", "column", "pages", "hint"}`.
+    """
+    report, status, column = _fit_report(args, context)
+    if status == "ok":
+        return {"status": "accepted", "flag": None}
+    if status != "overflow":
+        if context.refusals >= context.max_refusals:
+            return {"status": "accepted", "flag": status}
+        context.refusals += 1
+    return {
+        "status": "refused",
+        "verdict": status,
+        "column": column,
+        "pages": report.pages,
+        "hint": _hint(report.pages, status, column),
+    }
+
+
 _TOOLS: dict[str, tuple[type[BaseModel], Callable[[Any, ToolContext], dict[str, Any]]]] = {
     "search_bank": (SearchArgs, _search_bank),
     "render_draft": (DecisionArgs, _render_draft),
     "check_drift": (DecisionArgs, _check_drift),
+    "submit_decision": (DecisionArgs, _submit_decision),
 }
 
 

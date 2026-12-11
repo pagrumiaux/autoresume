@@ -24,7 +24,7 @@ from autoresume.bank import Bank, load_bank
 from autoresume.render.fit import FitRange
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
-NAMES = {"search_bank", "render_draft", "check_drift"}
+NAMES = {"search_bank", "render_draft", "check_drift", "submit_decision"}
 SHORT = {"id": "d", "extends": "developer"}
 
 
@@ -155,7 +155,7 @@ def test_malformed_json_returns_an_error_dict(name):
 
 
 def test_unknown_tool_name_returns_an_error_dict():
-    result = _call("submit_decision", {}, _context())
+    result = _call("finish_everything", {}, _context())
     assert "submit_decision" in result["error"]
 
 
@@ -167,7 +167,7 @@ def test_results_are_json_serialisable():
 # specs
 
 
-def test_descriptions_cover_the_three_tools_as_todo_placeholders():
+def test_descriptions_cover_the_four_tools_as_todo_placeholders():
     assert set(TOOL_DESCRIPTIONS) == NAMES
     assert all("TODO(PA)" in text for text in TOOL_DESCRIPTIONS.values())
 
@@ -306,3 +306,161 @@ def test_an_unexpected_failure_is_logged_and_returned_as_an_error(monkeypatch, c
     assert "typst exploded" in result["error"]
     assert "RuntimeError" in result["error"]
     assert "typst exploded" in caplog.text
+
+
+# submit_decision (P2.S4)
+#
+# Goal: The `submit_decision` tool, which validates the final decision and applies the stop rule
+# of the decision record (a fit range and a refusal budget), so the loop knows when the model is
+# done.
+#
+# Interface assumed (the task does not name it): `ToolContext` gains `refusals: int = 0` and
+# `max_refusals: int = 2`. `submit_decision` takes `{"decision": {...}}` and returns
+# `{"status": "accepted", "flag": None | "cramped" | "too_empty"}` when accepted, and
+# `{"status": "refused", "verdict": "cramped" | "too_empty" | "overflow", "column", "pages",
+# "hint"}` when refused; an invalid decision returns `{"error": str}`.
+
+_CRAMPED = FitRange(min_body_size=99.0)
+_TOO_EMPTY = FitRange(min_body_size=1.0, max_blank_main=-1.0, max_blank_side=-1.0)
+_LOOSE = FitRange(min_body_size=1.0, max_blank_main=1.0, max_blank_side=1.0)
+
+
+def _submit(context: ToolContext, decision: dict | None = None) -> dict:
+    return _call("submit_decision", {"decision": decision or SHORT}, context)
+
+
+def _overflow() -> dict:
+    return json.loads((FIXTURES / "render" / "overflow.json").read_text())
+
+
+def test_submit_decision_is_registered_with_a_todo_description():
+    """The tool is in `tool_specs()` and `TOOL_DESCRIPTIONS` with a TODO(PA) description."""
+    names = {s["function"]["name"] for s in tool_specs()}
+    assert "submit_decision" in names
+    assert "TODO(PA)" in TOOL_DESCRIPTIONS["submit_decision"]
+    params = {s["function"]["name"]: s["function"]["parameters"] for s in tool_specs()}
+    assert "decision" in params["submit_decision"]["properties"]
+
+
+def test_submit_decision_with_an_unknown_bullet_id_returns_the_validation_error():
+    """An invalid decision returns an error naming the problem, not an acceptance."""
+    bad = {**SHORT, "bullets": {"add": ["no-such-bullet"]}}
+    result = _submit(_context(_LOOSE), bad)
+    assert "error" in result
+    assert "no-such-bullet" in result["error"]
+
+
+def test_submit_decision_with_the_wrong_extends_returns_an_error():
+    """A decision extending something other than the base is invalid."""
+    result = _submit(_context(_LOOSE), {"id": "d", "extends": "nope"})
+    assert "error" in result
+    assert "developer" in result["error"]
+
+
+def test_submit_decision_on_two_pages_is_refused_with_its_page_count():
+    """A decision on 2 or more pages is refused and the refusal names the page count."""
+    context = _context(_LOOSE, render=True)
+    result = _submit(context, _overflow())
+    assert result["status"] == "refused"
+    assert result["pages"] >= 2
+    assert str(result["pages"]) in result["hint"]
+
+
+def test_submit_decision_on_two_pages_is_refused_even_when_the_budget_is_spent():
+    """The refusal budget never lets a 2+ page decision through."""
+    context = _context(_LOOSE, render=True)
+    context.refusals = context.max_refusals
+    result = _submit(context, _overflow())
+    assert result["status"] == "refused"
+    assert result["pages"] >= 2
+
+
+def test_submit_decision_inside_the_range_is_accepted_with_no_flag():
+    """A valid one-page decision inside the fit range is accepted with flag None."""
+    context = _context(_LOOSE)
+    result = _submit(context)
+    assert result["status"] == "accepted"
+    assert result["flag"] is None
+    assert context.refusals == 0
+    json.dumps(result)
+
+
+def test_submit_decision_too_cramped_is_refused_with_verdict_column_and_hint():
+    """A cramped one-page decision is refused with the verdict, the column and the hint."""
+    context = _context(_CRAMPED)
+    result = _submit(context)
+    assert result["status"] == "refused"
+    assert result["verdict"] == "cramped"
+    assert result["column"] in {"main", "side"}
+    assert "remove" in result["hint"].lower()
+    assert result["column"] in result["hint"]
+    assert context.refusals == 1
+
+
+def test_submit_decision_too_empty_is_refused_with_verdict_column_and_hint():
+    """A too-empty one-page decision is refused with the verdict, the column and the hint."""
+    context = _context(_TOO_EMPTY)
+    result = _submit(context)
+    assert result["status"] == "refused"
+    assert result["verdict"] == "too_empty"
+    assert result["column"] == "main"
+    assert "add" in result["hint"].lower()
+    assert context.refusals == 1
+
+
+def test_max_refusals_defaults_to_two_and_refusals_to_zero():
+    """A fresh context has refusals 0 and max_refusals 2."""
+    context = _context()
+    assert context.refusals == 0
+    assert context.max_refusals == 2
+
+
+def test_three_out_of_range_submissions_in_a_row_refuse_twice_then_accept_with_a_flag():
+    """Two refusals, then the third out-of-range submission is accepted flagged cramped."""
+    context = _context(_CRAMPED)
+    results = [_submit(context) for _ in range(3)]
+    assert [r["status"] for r in results] == ["refused", "refused", "accepted"]
+    assert results[2]["flag"] == "cramped"
+    assert context.refusals == 2
+
+
+def test_the_flag_of_a_forced_acceptance_is_the_too_empty_verdict():
+    """After the budget is spent a too-empty page is accepted with flag too_empty."""
+    context = _context(_TOO_EMPTY)
+    context.refusals = context.max_refusals
+    result = _submit(context)
+    assert (result["status"], result["flag"]) == ("accepted", "too_empty")
+
+
+def test_max_refusals_comes_from_the_context():
+    """With max_refusals 0 the first out-of-range submission is accepted with its flag."""
+    context = _context(_CRAMPED)
+    context.max_refusals = 0
+    result = _submit(context)
+    assert (result["status"], result["flag"]) == ("accepted", "cramped")
+
+
+def test_an_invalid_decision_does_not_use_up_the_refusal_budget():
+    """Validation errors are not refusals: the count stays where it was."""
+    context = _context(_CRAMPED)
+    _submit(context, {"id": "d", "extends": "nope"})
+    assert context.refusals == 0
+
+
+def test_each_context_starts_at_zero_refusals_whatever_a_previous_run_did():
+    """Refusals live in the context: a new context is not affected by an earlier run."""
+    first = _context(_CRAMPED)
+    _submit(first)
+    _submit(first)
+    second = _context(_CRAMPED)
+    assert second.refusals == 0
+    assert _submit(second)["status"] == "refused"
+    assert second.refusals == 1
+
+
+def test_a_refused_two_page_decision_does_not_use_up_the_refusal_budget():
+    """2+ pages are always refused and never count toward `refusals`."""
+    context = _context(_LOOSE, render=True)
+    result = _submit(context, _overflow())
+    assert result["verdict"] == "overflow"
+    assert context.refusals == 0
