@@ -1,5 +1,7 @@
 """Command-line entry point."""
 
+import dataclasses
+import json
 import os
 import shutil
 from collections.abc import Sequence
@@ -19,11 +21,13 @@ from autoresume.agents.interview import (
     next_question,
 )
 from autoresume.agents.interview_areas import InterviewAreasError, load_interview_areas
+from autoresume.agents.loop import LoopLimitError, LoopLimits, LoopTrace, tailor_loop
 from autoresume.agents.tailor import TailoringError, tailor
 from autoresume.bank.loader import BankLoadError, load_bank
 from autoresume.bank.schema import Archetype, Bank, Experience, Project
 from autoresume.bank.writer import write_draft
 from autoresume.llm.client import LLMClient, LLMResult
+from autoresume.render.fit import FitRange
 from autoresume.render.render import render as render_pdf
 from autoresume.render.tailored import render_decision
 
@@ -113,6 +117,26 @@ def _make_client() -> LLMClient:
     return LLMClient()
 
 
+def _loop_limits(
+    max_turns: int | None, max_cost: float | None, min_size: float | None, max_refusals: int | None
+) -> LoopLimits:
+    """`LoopLimits` defaults, overridden by the options that were given."""
+    defaults = LoopLimits()
+    return LoopLimits(
+        max_turns=defaults.max_turns if max_turns is None else max_turns,
+        max_cost=defaults.max_cost if max_cost is None else max_cost,
+        fit_range=defaults.fit_range if min_size is None else FitRange(min_body_size=min_size),
+        max_refusals=defaults.max_refusals if max_refusals is None else max_refusals,
+    )
+
+
+def _write_trace(folder: Path, trace: LoopTrace) -> None:
+    """Write `trace.json`: the `LoopTrace` fields, `tool_calls` as the ordered list of names."""
+    (folder / "trace.json").write_text(
+        json.dumps(dataclasses.asdict(trace), indent=2), encoding="utf-8"
+    )
+
+
 @app.command(name="tailor")
 def tailor_command(
     jd: Annotated[Path, typer.Option(help="Job description file.")],
@@ -120,6 +144,13 @@ def tailor_command(
     name: Annotated[str, typer.Option(help="Slug of the application folder.")],
     lang: Annotated[str, typer.Option(help="Language: en or fr.")] = "en",
     model: Annotated[str, typer.Option(help="Model id.")] = DEFAULT_MODEL,
+    loop: Annotated[bool, typer.Option("--loop", help="Use the tool-calling loop.")] = False,
+    max_turns: Annotated[int | None, typer.Option(help="Loop: max model calls.")] = None,
+    max_cost: Annotated[float | None, typer.Option(help="Loop: max cost in USD.")] = None,
+    min_size: Annotated[float | None, typer.Option(help="Loop: min body size (pt).")] = None,
+    max_refusals: Annotated[
+        int | None, typer.Option(help="Loop: out-of-range submissions refused.")
+    ] = None,
 ) -> None:
     """Tailor an archetype to a job description and save a new application folder."""
     _check_lang(lang)
@@ -138,11 +169,22 @@ def tailor_command(
     jd_text = jd.read_text(encoding="utf-8")
     (folder / "job_description.md").write_text(jd_text, encoding="utf-8")
 
+    trace: LoopTrace | None = None
     try:
-        decision = tailor(jd_text, loaded, base, client, model)
+        if loop:
+            limits = _loop_limits(max_turns, max_cost, min_size, max_refusals)
+            result = tailor_loop(jd_text, loaded, base, client, model, limits, lang)
+            decision, trace = result.decision, result.trace
+        else:
+            decision = tailor(jd_text, loaded, base, client, model)
+    except LoopLimitError as exc:
+        _write_trace(folder, exc.trace)  # keep the partial run for comparison
+        _fail(f"Tailoring loop stopped: {exc}. Trace kept in {folder}")
     except TailoringError as exc:
         shutil.rmtree(folder)  # nothing worth keeping yet: let the user retry with the same name
         _fail(f"Tailoring failed: {exc}")
+    if trace is not None:
+        _write_trace(folder, trace)
     (folder / "decision.json").write_text(
         decision.model_dump_json(exclude_none=True, indent=2), encoding="utf-8"
     )

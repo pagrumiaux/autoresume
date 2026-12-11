@@ -15,6 +15,7 @@ from autoresume.bank import load_bank
 from autoresume.llm import FakeLLMClient
 from autoresume.llm.client import LLMResult
 from autoresume.render import page_count
+from autoresume.render.fit import FitRange
 
 runner = CliRunner()
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -136,8 +137,8 @@ def test_unknown_archetype_exits_nonzero(env):
 # Assumed interface: `--loop` flag; `--max-turns`, `--max-cost`, `--min-size`, `--max-refusals`;
 # `cli.tailor_loop` (imported into the cli module) is called as
 # `tailor_loop(jd, bank, archetype, client, model, limits, lang)` (lang positional or keyword);
-# `--min-size` sets `limits.fit_range.min_body_size`; `trace.json` keys: turns, tool_calls (a
-# {tool name: count} object), total_cost, final_pages, body_size, blank_main, blank_side,
+# `--min-size` sets `limits.fit_range.min_body_size`; `trace.json` keys: turns, tool_calls (the
+# ordered list of tool names), total_cost, final_pages, body_size, blank_main, blank_side,
 # fit_flag (null when not set). A LoopLimitError exits with code 1 and prints its message.
 
 TRACE = LoopTrace(
@@ -176,7 +177,6 @@ def _trace(data, name="acme"):
     return json.loads((_folder(data, name) / "trace.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.xfail(strict=True)
 def test_loop_runs_tailor_loop_instead_of_single_call(loop_env):
     """With --loop the loop runs with the JD text and the --model, and `tailor` is not called."""
     data, jd, calls, loop_calls = loop_env
@@ -187,7 +187,6 @@ def test_loop_runs_tailor_loop_instead_of_single_call(loop_env):
     assert loop_calls[0]["jd"].startswith("We need")
 
 
-@pytest.mark.xfail(strict=True)
 def test_loop_limit_options_and_lang_reach_tailor_loop(loop_env):
     """The limit options and --lang are passed on to `tailor_loop`."""
     _, jd, _, loop_calls = loop_env
@@ -214,7 +213,6 @@ def test_loop_limit_options_and_lang_reach_tailor_loop(loop_env):
     assert loop_calls[0]["lang"] == "fr"
 
 
-@pytest.mark.xfail(strict=True)
 def test_loop_without_limit_options_uses_loop_limits_defaults(loop_env):
     """Without the limit options the loop gets the `LoopLimits` defaults and lang 'en'."""
     _, jd, _, loop_calls = loop_env
@@ -223,7 +221,6 @@ def test_loop_without_limit_options_uses_loop_limits_defaults(loop_env):
     assert loop_calls[0]["lang"] == "en"
 
 
-@pytest.mark.xfail(strict=True)
 def test_loop_folder_has_single_call_files_plus_trace(loop_env):
     """With --loop the folder holds the usual files plus trace.json, and the PDF is one page."""
     data, jd, _, _ = loop_env
@@ -239,14 +236,13 @@ def test_loop_folder_has_single_call_files_plus_trace(loop_env):
     assert page_count(folder / "resume.pdf") == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_loop_trace_json_records_the_run(loop_env):
     """trace.json holds turns, tool calls by name, cost, pages, body size, blanks and fit flag."""
     data, jd, _, _ = loop_env
     assert _run(jd, "--loop").exit_code == 0
     trace = _trace(data)
     assert trace["turns"] == 3
-    assert trace["tool_calls"] == {"search_bank": 2, "submit_decision": 1}
+    assert trace["tool_calls"] == ["search_bank", "search_bank", "submit_decision"]
     assert trace["total_cost"] == pytest.approx(0.0421)
     assert trace["final_pages"] == 1
     assert trace["body_size"] == 10.5
@@ -255,7 +251,6 @@ def test_loop_trace_json_records_the_run(loop_env):
     assert trace["fit_flag"] == "cramped"
 
 
-@pytest.mark.xfail(strict=True)
 def test_loop_limit_error_exits_nonzero_and_writes_trace(loop_env, monkeypatch):
     """A LoopLimitError exits non-zero with its message and still writes trace.json."""
     data, jd, _, _ = loop_env
@@ -270,14 +265,13 @@ def test_loop_limit_error_exits_nonzero_and_writes_trace(loop_env, monkeypatch):
     assert "turn limit reached" in result.output
     trace = _trace(data)
     assert trace["turns"] == 12
-    assert trace["tool_calls"] == {"search_bank": 11}
+    assert trace["tool_calls"] == ["search_bank"] * 11
     assert trace["total_cost"] == pytest.approx(0.31)
     assert trace["final_pages"] is None
     assert trace["fit_flag"] is None
     assert not (_folder(data) / "resume.pdf").exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_loop_flag_single_call_runs_and_no_trace_is_written(loop_env):
     """Without --loop the single call runs and `tailor_loop` is never called."""
     data, jd, calls, loop_calls = loop_env
@@ -285,3 +279,9 @@ def test_without_loop_flag_single_call_runs_and_no_trace_is_written(loop_env):
     assert calls == [cli.DEFAULT_MODEL]
     assert loop_calls == []
     assert not (_folder(data) / "trace.json").exists()
+
+
+def test_fit_range_equal_by_value():
+    """Two FitRange with the same limits are equal (so `LoopLimits()` values compare)."""
+    assert FitRange() == FitRange()
+    assert FitRange(min_body_size=9.0) != FitRange()

@@ -40,6 +40,17 @@ class FitRange:
         self.max_blank_main = max_blank_main
         self.max_blank_side = max_blank_side
 
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, FitRange):
+            return NotImplemented
+        return (self.min_body_size, self.max_blank_main, self.max_blank_side) == (
+            other.min_body_size,
+            other.max_blank_main,
+            other.max_blank_side,
+        )
+
+    __hash__ = None  # type: ignore[assignment]  # mutable attributes: equal by value, unhashable
+
     def check(self, report: FitReport) -> FitVerdict:
         """Judge a one-page report.
 
