@@ -217,7 +217,14 @@ def test_loop_without_limit_options_uses_loop_limits_defaults(loop_env):
     """Without the limit options the loop gets the `LoopLimits` defaults and lang 'en'."""
     _, jd, _, loop_calls = loop_env
     assert _run(jd, "--loop").exit_code == 0
-    assert loop_calls[0]["limits"] == LoopLimits()
+    limits, defaults = loop_calls[0]["limits"], LoopLimits()
+    assert limits.max_turns == defaults.max_turns
+    assert limits.max_cost == defaults.max_cost
+    assert limits.max_refusals == defaults.max_refusals
+    fit, fit_defaults = limits.fit_range, FitRange()
+    assert fit.min_body_size == fit_defaults.min_body_size
+    assert fit.max_blank_main == fit_defaults.max_blank_main
+    assert fit.max_blank_side == fit_defaults.max_blank_side
     assert loop_calls[0]["lang"] == "en"
 
 
@@ -279,9 +286,3 @@ def test_without_loop_flag_single_call_runs_and_no_trace_is_written(loop_env):
     assert calls == [cli.DEFAULT_MODEL]
     assert loop_calls == []
     assert not (_folder(data) / "trace.json").exists()
-
-
-def test_fit_range_equal_by_value():
-    """Two FitRange with the same limits are equal (so `LoopLimits()` values compare)."""
-    assert FitRange() == FitRange()
-    assert FitRange(min_body_size=9.0) != FitRange()

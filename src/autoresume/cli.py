@@ -121,13 +121,16 @@ def _loop_limits(
     max_turns: int | None, max_cost: float | None, min_size: float | None, max_refusals: int | None
 ) -> LoopLimits:
     """`LoopLimits` defaults, overridden by the options that were given."""
-    defaults = LoopLimits()
-    return LoopLimits(
-        max_turns=defaults.max_turns if max_turns is None else max_turns,
-        max_cost=defaults.max_cost if max_cost is None else max_cost,
-        fit_range=defaults.fit_range if min_size is None else FitRange(min_body_size=min_size),
-        max_refusals=defaults.max_refusals if max_refusals is None else max_refusals,
-    )
+    limits = LoopLimits()
+    if max_turns is not None:
+        limits = dataclasses.replace(limits, max_turns=max_turns)
+    if max_cost is not None:
+        limits = dataclasses.replace(limits, max_cost=max_cost)
+    if min_size is not None:
+        limits = dataclasses.replace(limits, fit_range=FitRange(min_body_size=min_size))
+    if max_refusals is not None:
+        limits = dataclasses.replace(limits, max_refusals=max_refusals)
+    return limits
 
 
 def _write_trace(folder: Path, trace: LoopTrace) -> None:
