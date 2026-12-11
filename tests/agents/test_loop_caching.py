@@ -9,6 +9,11 @@ docs/learning/P2.S10.md). The first breakpoint of a request is the one under tes
 every content block up to and including it. How the messages are laid out is up to you. The
 loop is scripted like in `test_loop.py`; until `tailor_loop` exists the tests fail with
 `NotImplementedError`, which is what the xfail marker expects.
+
+Assumption: the loop lists the whole bank in its prompt, as the P2.S6 stub suggests. If you build
+a search-only loop, there is no bank prefix: drop the "all bank ids" test and cache the stable
+system prompt and the tools instead. `test_the_tool_list_is_the_same_on_every_request` may pass
+as soon as your loop exists; being strict, it then fails as XPASS, so remove its marker.
 """
 
 import json
