@@ -281,3 +281,10 @@ def test_only_the_first_skill_label_of_a_group_is_capitalised(tmp_path):
 def test_an_already_capitalised_first_skill_label_is_unchanged(tmp_path):
     out = _compile(_data(groups=[["PyTorch", "numpy"]]), tmp_path / "r.pdf")
     assert "PyTorch, numpy" in _text(out)
+
+
+def test_content_that_fits_the_page_to_the_last_hundredth_of_a_point_still_compiles(tmp_path):
+    """B-calibrate-typst-none: a column filling the page left no gap that fit (none * int)."""
+    data = _data(bullets=2, words=15, extra_jobs=4, filler=12, projects=2, skills=1)
+    out = _compile(data, tmp_path / "r.pdf")
+    assert page_count(out) == 1

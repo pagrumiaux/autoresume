@@ -53,7 +53,10 @@
 // other entries; `gap-cap` bounds u so nothing looks stretched (experiences: at most 0.9cm).
 #let gap-cap = 0.3cm
 #let gap-step = 0.5pt
-#let gaps = range(int(gap-cap / gap-step) + 1).map(i => gap-cap - i * gap-step)
+// The list ends with an exact 0pt: the cap is not a multiple of the step, so the last stepped
+// value is a sliver above zero, and content that fills the page to the hundredth of a point
+// would fit no gap at all (`find` returns none and `3 * none` fails).
+#let gaps = range(int(gap-cap / gap-step) + 1).map(i => gap-cap - i * gap-step).filter(g => g >= gap-step) + (0pt,)
 
 // Icon file per link label (lowercased); anything else gets the generic link icon.
 #let icon-files = (
