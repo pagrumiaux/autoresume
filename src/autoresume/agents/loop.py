@@ -88,10 +88,11 @@ def tailor_loop(
     - Stop when a `submit_decision` call comes back `{"status": "accepted", ...}`: return a
       `TailorResult` with the submitted decision and the trace. The decision comes from the call's
       `decision` argument, validated with `TailoringDecision.model_validate(data, context={"bank":
-      bank, "archetypes": {archetype.id: archetype}})`. An accepted result carries only `status`
-      and `flag`, so get the page numbers by running `render_draft` on the same arguments with
-      `run_tool`: they fill `final_pages`, `body_size`, `blank_main`, `blank_side`; `fit_flag` is
-      the accepted result's `flag`. A refused submission goes back to the model
+      bank, "archetypes": {archetype.id: archetype}})`. An accepted result carries `status`,
+      `flag` and the page numbers (`pages`, `body_size`, `blank_main`, `blank_side`) of the draft
+      it was judged on: take them from the accepted `submit_decision` result, with no second
+      render. They fill `final_pages`, `body_size`, `blank_main`, `blank_side`; `fit_flag` is the
+      accepted result's `flag`. A refused submission goes back to the model
       like any other tool result and the loop goes on.
     - Raise `LoopLimitError` carrying the trace when `limits.max_turns` calls have been made, or
       `trace.total_cost >= limits.max_cost`, without an accepted submission. Never make a call
