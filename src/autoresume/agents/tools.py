@@ -229,15 +229,22 @@ def _submit_decision(args: DecisionArgs, context: ToolContext) -> dict[str, Any]
     (and `refusals` goes up by one); once the budget is spent it is accepted with `flag` set to
     its verdict ("cramped" or "too_empty").
 
-    Returns `{"status": "accepted", "flag": None | "cramped" | "too_empty"}` or
-    `{"status": "refused", "verdict", "column", "pages", "hint"}`.
+    Returns `{"status": "accepted", "flag": None | "cramped" | "too_empty", "pages", "body_size",
+    "blank_main", "blank_side"}` (the numbers of the render this decision was judged on, so the
+    caller needs no second render) or `{"status": "refused", "verdict", "column", "pages", "hint"}`.
     """
     report, status, column = _fit_report(args, context)
+    numbers = {
+        "pages": report.pages,
+        "body_size": report.body_size,
+        "blank_main": report.blank_main,
+        "blank_side": report.blank_side,
+    }
     if status == "ok":
-        return {"status": "accepted", "flag": None}
+        return {"status": "accepted", "flag": None, **numbers}
     if status != "overflow":
         if context.refusals >= context.max_refusals:
-            return {"status": "accepted", "flag": status}
+            return {"status": "accepted", "flag": status, **numbers}
         context.refusals += 1
     return {
         "status": "refused",

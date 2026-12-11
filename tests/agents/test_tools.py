@@ -15,6 +15,7 @@ Result keys: search_bank -> `matches` (list of `{id, text}`); render_draft -> `p
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -355,6 +356,46 @@ def test_submit_decision_with_the_wrong_extends_returns_an_error():
     result = _submit(_context(_LOOSE), {"id": "d", "extends": "nope"})
     assert "error" in result
     assert "developer" in result["error"]
+
+
+def _fake_render(monkeypatch, body_size: float, blank_main: float, blank_side: float) -> None:
+    """Replace the Typst render of the fit with a one-page report holding these numbers."""
+    report = SimpleNamespace(
+        pages=1, body_size=body_size, blank_main=blank_main, blank_side=blank_side
+    )
+    monkeypatch.setattr(
+        "autoresume.agents.tools.render_decision_report", lambda *args, **kwargs: report
+    )
+
+
+def test_submit_decision_accepted_carries_the_fit_numbers_of_its_report(monkeypatch):
+    """An accepted one-page submit returns the pages, body size and blanks it was judged on."""
+    _fake_render(monkeypatch, body_size=10.5, blank_main=0.02, blank_side=0.03)
+    result = _submit(_context(_LOOSE))
+    assert result == {
+        "status": "accepted",
+        "flag": None,
+        "pages": 1,
+        "body_size": 10.5,
+        "blank_main": 0.02,
+        "blank_side": 0.03,
+    }
+
+
+def test_forced_acceptance_carries_the_fit_numbers_and_its_flag(monkeypatch):
+    """A submit accepted after the refusal budget is spent carries its flag and the same numbers."""
+    _fake_render(monkeypatch, body_size=10.5, blank_main=0.2, blank_side=0.3)
+    context = _context(_TOO_EMPTY)
+    context.refusals = context.max_refusals
+    result = _submit(context)
+    assert result == {
+        "status": "accepted",
+        "flag": "too_empty",
+        "pages": 1,
+        "body_size": 10.5,
+        "blank_main": 0.2,
+        "blank_side": 0.3,
+    }
 
 
 def test_submit_decision_on_two_pages_is_refused_with_its_page_count():
