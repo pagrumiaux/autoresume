@@ -26,15 +26,16 @@ class FitVerdict(NamedTuple):
 class FitRange:
     """The limits of a good page: a minimum body size and a maximum blank per column.
 
-    The defaults are placeholders until the calibration series sets them. A page is judged
-    with `check`, which returns the verdict the tailoring loop and the tools share.
+    The defaults are read from the labelled calibration resumes: 9pt is the template floor, and
+    the main column may stay blank for at most 5% of the page, the sidebar for 15%. A page is
+    judged with `check`, which returns the verdict the tailoring loop and the tools share.
     """
 
     def __init__(
         self,
-        min_body_size: float = 10.0,
-        max_blank_main: float = 0.10,
-        max_blank_side: float = 0.10,
+        min_body_size: float = 9.0,
+        max_blank_main: float = 0.05,
+        max_blank_side: float = 0.15,
     ) -> None:
         self.min_body_size = min_body_size
         self.max_blank_main = max_blank_main

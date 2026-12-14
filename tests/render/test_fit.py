@@ -13,9 +13,9 @@ def _r(size=11.0, main=0.05, side=0.05, pages=1) -> FitReport:
     return FitReport(pages=pages, body_size=size, blank_main=main, blank_side=side)
 
 
-def test_defaults_are_10pt_and_ten_percent_blank():
+def test_defaults_are_the_calibrated_limits():
     r = FitRange()
-    assert (r.min_body_size, r.max_blank_main, r.max_blank_side) == (10.0, 0.10, 0.10)
+    assert (r.min_body_size, r.max_blank_main, r.max_blank_side) == (9.0, 0.05, 0.15)
 
 
 def test_limits_can_be_set():
@@ -28,20 +28,20 @@ def test_page_inside_the_range_is_ok_with_no_column():
 
 
 def test_values_exactly_at_the_limits_are_ok():
-    assert FitRange().check(_r(size=10.0, main=0.10, side=0.10)).status == "ok"
+    assert FitRange().check(_r(size=9.0, main=0.05, side=0.15)).status == "ok"
 
 
 def test_body_size_below_minimum_is_cramped():
-    assert FitRange().check(_r(size=9.0, main=0.05, side=0.05)).status == "cramped"
+    assert FitRange().check(_r(size=8.5, main=0.05, side=0.05)).status == "cramped"
 
 
 def test_cramped_names_the_column_with_the_smallest_blank_main():
-    v = FitRange().check(_r(size=9.0, main=0.0, side=0.05))
+    v = FitRange().check(_r(size=8.5, main=0.0, side=0.05))
     assert v == FitVerdict("cramped", "main")
 
 
 def test_cramped_names_the_full_column_side_when_main_is_25_percent_empty():
-    v = FitRange().check(_r(size=9.0, main=0.25, side=0.0))
+    v = FitRange().check(_r(size=8.5, main=0.25, side=0.0))
     assert v == FitVerdict("cramped", "side")
 
 
@@ -58,7 +58,7 @@ def test_main_wins_over_side_when_both_columns_are_too_empty():
 
 
 def test_cramped_wins_over_too_empty():
-    v = FitRange().check(_r(size=9.0, main=0.40, side=0.40))
+    v = FitRange().check(_r(size=8.5, main=0.40, side=0.40))
     assert v.status == "cramped"
 
 
@@ -70,7 +70,7 @@ def test_custom_limits_are_used_for_each_check():
 
 
 def test_tie_on_blank_names_main_when_cramped():
-    assert FitRange().check(_r(size=9.0, main=0.05, side=0.05)) == FitVerdict("cramped", "main")
+    assert FitRange().check(_r(size=8.5, main=0.05, side=0.05)) == FitVerdict("cramped", "main")
 
 
 @pytest.mark.parametrize("pages", [0, 2, 3])
