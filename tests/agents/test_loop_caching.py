@@ -10,9 +10,8 @@ every content block up to and including it. How the messages are laid out is up 
 loop is scripted like in `test_loop.py`; until `tailor_loop` exists the tests fail with
 `NotImplementedError`, which is what the xfail marker expects.
 
-Assumption: the loop lists the whole bank in its prompt, as the P2.S6 stub suggests. If you build
-a search-only loop, there is no bank prefix: drop the "all bank ids" test and cache the stable
-system prompt and the tools instead. `test_the_tool_list_is_the_same_on_every_request` may pass
+The bank is always in the prompt (the loop has no search tool), so the breakpoint follows it.
+`test_the_tool_list_is_the_same_on_every_request` may pass
 as soon as your loop exists; being strict, it then fails as XPASS, so remove its marker.
 """
 
@@ -66,14 +65,14 @@ def prefix_text(request: dict[str, Any]) -> str:
 
 
 def run_two_turns() -> tuple[Bank, FakeLLMClient]:
-    """Run a loop of two turns (a search, then an accepted submit) and return the client."""
+    """Run a loop of two turns (a drift check, then an accepted submit) and return the client."""
     bank, archetypes = load_bank(FIXTURES / "render" / "bank")
-    search = ToolCall("c1", "search_bank", {"query": "python"}, '{"query": "python"}')
     raw = json.dumps({"decision": DECISION})
+    drift = ToolCall("c1", "check_drift", {"decision": DECISION}, raw)
     submit = ToolCall("c2", "submit_decision", {"decision": DECISION}, raw)
     client = FakeLLMClient(
         [
-            LLMResult("", 10, 5, 0.01, 0.1, tool_calls=(search,), finish_reason="tool_calls"),
+            LLMResult("", 10, 5, 0.01, 0.1, tool_calls=(drift,), finish_reason="tool_calls"),
             LLMResult("", 10, 5, 0.01, 0.1, tool_calls=(submit,), finish_reason="tool_calls"),
         ]
     )

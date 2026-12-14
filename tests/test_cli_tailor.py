@@ -143,7 +143,7 @@ def test_unknown_archetype_exits_nonzero(env):
 
 TRACE = LoopTrace(
     turns=3,
-    tool_calls=["search_bank", "search_bank", "submit_decision"],
+    tool_calls=["check_drift", "check_drift", "submit_decision"],
     total_cost=0.0421,
     final_pages=1,
     body_size=10.5,
@@ -249,7 +249,7 @@ def test_loop_trace_json_records_the_run(loop_env):
     assert _run(jd, "--loop").exit_code == 0
     trace = _trace(data)
     assert trace["turns"] == 3
-    assert trace["tool_calls"] == ["search_bank", "search_bank", "submit_decision"]
+    assert trace["tool_calls"] == ["check_drift", "check_drift", "submit_decision"]
     assert trace["total_cost"] == pytest.approx(0.0421)
     assert trace["final_pages"] == 1
     assert trace["body_size"] == 10.5
@@ -261,7 +261,7 @@ def test_loop_trace_json_records_the_run(loop_env):
 def test_loop_limit_error_exits_nonzero_and_writes_trace(loop_env, monkeypatch):
     """A LoopLimitError exits non-zero with its message and still writes trace.json."""
     data, jd, _, _ = loop_env
-    partial = LoopTrace(turns=12, tool_calls=["search_bank"] * 11, total_cost=0.31)
+    partial = LoopTrace(turns=12, tool_calls=["check_drift"] * 11, total_cost=0.31)
 
     def boom(*a, **k):
         raise LoopLimitError("turn limit reached", partial)
@@ -272,7 +272,7 @@ def test_loop_limit_error_exits_nonzero_and_writes_trace(loop_env, monkeypatch):
     assert "turn limit reached" in result.output
     trace = _trace(data)
     assert trace["turns"] == 12
-    assert trace["tool_calls"] == ["search_bank"] * 11
+    assert trace["tool_calls"] == ["check_drift"] * 11
     assert trace["total_cost"] == pytest.approx(0.31)
     assert trace["final_pages"] is None
     assert trace["fit_flag"] is None
