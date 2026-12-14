@@ -64,8 +64,8 @@ def submit(id_: str = "s1") -> ToolCall:
     return call(id_, "submit_decision", {"decision": DECISION})
 
 
-def search(id_: str, query: str = "python") -> ToolCall:
-    return call(id_, "search_bank", {"query": query})
+def drift(id_: str) -> ToolCall:
+    return call(id_, "check_drift", {"decision": DECISION})
 
 
 def run(bank_and_base, responses, limits=None):
@@ -84,7 +84,7 @@ def test_each_tool_call_gets_a_tool_message_with_its_call_id(bank_and_base, rend
     """Both calls of one reply are answered by tool messages carrying their ids, in order."""
     _, client = run(
         bank_and_base,
-        [reply(search("c1"), search("c2", "teamwork")), reply(submit())],
+        [reply(drift("c1"), drift("c2")), reply(submit())],
     )
     messages = client.requests[1]["messages"]
     assistant = [m for m in messages if m["role"] == "assistant"][-1]
@@ -92,13 +92,13 @@ def test_each_tool_call_gets_a_tool_message_with_its_call_id(bank_and_base, rend
     tools = tool_messages(client)
     assert [m["tool_call_id"] for m in tools] == ["c1", "c2"]
     assert messages.index(assistant) < messages.index(tools[0])
-    assert "matches" in json.loads(tools[0]["content"])
+    assert "drift" in json.loads(tools[0]["content"])
 
 
 @XFAIL
 def test_the_requests_offer_the_tool_specs(bank_and_base, render):
     """Every request sends the tool definitions of `tool_specs()`."""
-    _, client = run(bank_and_base, [reply(search("c1")), reply(submit())])
+    _, client = run(bank_and_base, [reply(drift("c1")), reply(submit())])
     assert [r["tools"] for r in client.requests] == [tool_specs(), tool_specs()]
 
 
@@ -107,7 +107,7 @@ def test_a_tool_error_goes_back_to_the_model_and_is_not_raised(bank_and_base, re
     """An unknown tool and unparsable arguments are answered with an error, then the run goes on."""
     _, client = run(
         bank_and_base,
-        [reply(call("c1", "nope", {}), call("c2", "search_bank", "{not json")), reply(submit())],
+        [reply(call("c1", "nope", {}), call("c2", "check_drift", "{not json")), reply(submit())],
     )
     tools = tool_messages(client)
     assert [m["tool_call_id"] for m in tools] == ["c1", "c2"]
@@ -117,7 +117,7 @@ def test_a_tool_error_goes_back_to_the_model_and_is_not_raised(bank_and_base, re
 @XFAIL
 def test_the_loop_stops_on_an_accepted_submit(bank_and_base, render):
     """An accepted `submit_decision` ends the run: no further model call."""
-    result, client = run(bank_and_base, [reply(submit()), reply(search("c9"))])
+    result, client = run(bank_and_base, [reply(submit()), reply(drift("c9"))])
     assert len(client.requests) == 1
     assert isinstance(result.decision, TailoringDecision)
 
@@ -136,19 +136,19 @@ def test_a_refused_submit_does_not_stop_the_loop(bank_and_base, render):
 def test_the_turn_limit_raises_an_error_carrying_the_trace(bank_and_base, render):
     """With `max_turns=2` and no submission, `LoopLimitError` is raised after 2 model calls."""
     bank, base = bank_and_base
-    client = FakeLLMClient([reply(search(f"c{i}")) for i in range(5)])
+    client = FakeLLMClient([reply(drift(f"c{i}")) for i in range(5)])
     with pytest.raises(LoopLimitError) as error:
         tailor_loop("A job.", bank, base, client, "m", LoopLimits(max_turns=2))
     assert len(client.requests) == 2
     assert error.value.trace.turns == 2
-    assert error.value.trace.tool_calls == ["search_bank", "search_bank"]
+    assert error.value.trace.tool_calls == ["check_drift", "check_drift"]
 
 
 @XFAIL
 def test_the_cost_limit_raises_an_error_carrying_the_trace(bank_and_base, render):
     """Calls costing 0.30 each with `max_cost=0.50` stop the run after the second call."""
     bank, base = bank_and_base
-    client = FakeLLMClient([reply(search(f"c{i}"), cost=0.30) for i in range(5)])
+    client = FakeLLMClient([reply(drift(f"c{i}"), cost=0.30) for i in range(5)])
     with pytest.raises(LoopLimitError) as error:
         tailor_loop("A job.", bank, base, client, "m", LoopLimits(max_cost=0.50))
     assert len(client.requests) == 2
@@ -158,11 +158,11 @@ def test_the_cost_limit_raises_an_error_carrying_the_trace(bank_and_base, render
 @XFAIL
 def test_the_result_has_the_decision_and_the_trace(bank_and_base, render):
     """The result holds the decision and a trace: turns, tool calls, cost and the final fit."""
-    result, _ = run(bank_and_base, [reply(search("c1"), cost=0.01), reply(submit(), cost=None)])
+    result, _ = run(bank_and_base, [reply(drift("c1"), cost=0.01), reply(submit(), cost=None)])
     assert result.decision.extends == "developer"
     trace = result.trace
     assert trace.turns == 2
-    assert trace.tool_calls == ["search_bank", "submit_decision"]
+    assert trace.tool_calls == ["check_drift", "submit_decision"]
     assert trace.total_cost == pytest.approx(0.01)
     assert (trace.final_pages, trace.body_size) == (1, 10.5)
     assert (trace.blank_main, trace.blank_side) == (0.02, 0.03)

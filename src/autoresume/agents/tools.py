@@ -2,9 +2,9 @@
 
 How tool calling works: the model replies with a tool name and a JSON string of arguments; the
 loop calls `run_tool(name, arguments, context)`; the result dict goes back to the model as the
-tool's answer. Three read-only tools are `search_bank` (look up bullets, projects and
-skills), `render_draft` (render a decision and report how well it fills the page) and
-`check_drift` (compare a decision's bullets with the base archetype's). The fourth,
+tool's answer. Two tools only read: `render_draft` (render a decision and report how well it
+fills the page) and `check_drift` (compare a decision's bullets with the base archetype's). The
+loop puts the whole bank in the model's prompt, so no tool searches it. The third tool,
 `submit_decision`, ends the run: it accepts or refuses the final decision by the fit range and
 the refusal budget of the `ToolContext`.
 
@@ -23,9 +23,9 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from autoresume.agents.decision import MAX_BULLET_SWAPS, TailoringDecision
 from autoresume.bank import Archetype, Bank
@@ -40,7 +40,6 @@ LANGUAGES = ("fr", "en")
 logger = logging.getLogger(__name__)
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
-    "search_bank": "TODO(PA): describe search_bank for the model.",
     "render_draft": "TODO(PA): describe render_draft for the model.",
     "check_drift": "TODO(PA): describe check_drift for the model.",
     "submit_decision": "TODO(PA): describe submit_decision for the model.",
@@ -57,14 +56,6 @@ class ToolContext:
     lang: str = "en"
     refusals: int = 0  # out-of-range one-page submissions refused so far in this loop run
     max_refusals: int = 2  # after this many refusals, the next one-page submission is accepted
-
-
-class SearchArgs(BaseModel):
-    """Arguments of `search_bank`."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class DecisionArgs(BaseModel):
@@ -97,38 +88,6 @@ def _parse_decision(args: DecisionArgs, context: ToolContext) -> TailoringDecisi
         args.decision,
         context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
     )
-
-
-def _search_bank(args: SearchArgs, context: ToolContext) -> dict[str, Any]:
-    """Find bank entries that mention the query.
-
-    The query is a free non-empty string, matched case-insensitively as a substring, in French
-    and in English whatever the context language. A bullet matches on its text, its tags and the
-    labels of its tag skills; a project on its name (a plain string, the same in every language);
-    a skill on its id and label.
-
-    Returns `{"matches": [{"id": str, "text": str}, ...]}`: bullets first, then projects, then
-    skills, in bank order. `text` is the bullet text or skill label in the context language, or
-    the project name. Bullet ids and project ids are not searched. An empty list means no match.
-    """
-    needle = args.query.lower()
-    lang = context.lang
-    skills = {s.id: s for s in context.bank.skills}
-    matches: list[dict[str, str]] = []
-    for bullet in context.bank.bullets():
-        haystack = [bullet.text.fr, bullet.text.en, *bullet.tags]
-        for tag in bullet.tags:
-            if tag in skills:
-                haystack += [skills[tag].label.fr, skills[tag].label.en]
-        if any(needle in h.lower() for h in haystack):
-            matches.append({"id": bullet.id, "text": getattr(bullet.text, lang)})
-    for project in context.bank.projects:
-        if needle in project.name.lower():
-            matches.append({"id": project.id, "text": project.name})
-    for skill in context.bank.skills:
-        if any(needle in h.lower() for h in (skill.id, skill.label.fr, skill.label.en)):
-            matches.append({"id": skill.id, "text": getattr(skill.label, lang)})
-    return {"matches": matches}
 
 
 def _hint(pages: int, status: str, column: str | None) -> str:
@@ -256,7 +215,6 @@ def _submit_decision(args: DecisionArgs, context: ToolContext) -> dict[str, Any]
 
 
 _TOOLS: dict[str, tuple[type[BaseModel], Callable[[Any, ToolContext], dict[str, Any]]]] = {
-    "search_bank": (SearchArgs, _search_bank),
     "render_draft": (DecisionArgs, _render_draft),
     "check_drift": (DecisionArgs, _check_drift),
     "submit_decision": (DecisionArgs, _submit_decision),
