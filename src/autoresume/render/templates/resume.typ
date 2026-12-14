@@ -123,8 +123,8 @@
     set par(leading: 0.55em)
     text(size: 1.58 * b, weight: "bold")[#d.name]
     v(0.4em)
-    if d.phone != none { text(size: 1.2 * b)[#icon("icons/phone.svg") #h(0.3em) #d.phone] }
-    set text(size: 0.95 * b)
+    if d.phone != none { text(size: 1.28 * b)[#icon("icons/phone.svg") #h(0.3em) #d.phone] }
+    set text(size: 1.0 * b)
     if d.links.len() > 0 {
       v(0.35em)
       grid(
