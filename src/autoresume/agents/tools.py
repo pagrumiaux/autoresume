@@ -40,9 +40,28 @@ LANGUAGES = ("fr", "en")
 logger = logging.getLogger(__name__)
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
-    "render_draft": "TODO(PA): describe render_draft for the model.",
-    "check_drift": "TODO(PA): describe check_drift for the model.",
-    "submit_decision": "TODO(PA): describe submit_decision for the model.",
+    "render_draft": (
+        "Render a decision to a throwaway PDF and report how it fills the page. Returns pages, "
+        "body_size (points), blank_main and blank_side (blank fraction of each column, 0 to 1), "
+        "status ('ok', 'cramped', 'too_empty', or 'overflow' for 2+ pages), column (the column "
+        "the status names, or null) and a hint on what to change. Free and unlimited: render "
+        "after each change until the status is 'ok'."
+    ),
+    "check_drift": (
+        "Compare a decision's bullets with the base archetype's. Returns added and removed "
+        "(lists of bullet ids), drift (the larger of the two counts), limit (the most allowed) "
+        "and over_limit. Also returns an error for an unknown id or a wrong `extends`, so it is "
+        "a cheap first check of a draft."
+    ),
+    "submit_decision": (
+        "Submit your final decision. It is rendered and judged on the page fit: if accepted, "
+        "the run ends. If refused, the result gives the verdict, the column and a hint: follow "
+        "the hint, render again until the status is 'ok', then resubmit. Refusals are limited, "
+        "body_size (points), blank_main and blank_side (blank fraction of each column, 0 to 1), "
+        "status ('ok', 'cramped', 'too_empty', or 'overflow' for 2+ pages), column (the column "
+        "the status names, or null) and a hint on what to change. Free and unlimited: render "
+        "after each change until the status is 'ok'."
+    ),
 }
 
 

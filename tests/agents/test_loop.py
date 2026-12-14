@@ -24,7 +24,6 @@ from autoresume.bank import load_bank
 from autoresume.llm.client import FakeLLMClient, LLMResult, ToolCall
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
-XFAIL = pytest.mark.xfail(strict=True, reason="TODO(PA): tailor_loop is written in P2.S6")
 DECISION = {"id": "d", "extends": "developer"}
 GOOD = {"pages": 1, "body_size": 10.5, "blank_main": 0.02, "blank_side": 0.03}
 CRAMPED = {"pages": 1, "body_size": 8.5, "blank_main": 0.0, "blank_side": 0.0}
@@ -79,7 +78,6 @@ def tool_messages(client: FakeLLMClient) -> list[dict]:
     return [m for m in client.requests[-1]["messages"] if m["role"] == "tool"]
 
 
-@XFAIL
 def test_each_tool_call_gets_a_tool_message_with_its_call_id(bank_and_base, render):
     """Both calls of one reply are answered by tool messages carrying their ids, in order."""
     _, client = run(
@@ -95,14 +93,12 @@ def test_each_tool_call_gets_a_tool_message_with_its_call_id(bank_and_base, rend
     assert "drift" in json.loads(tools[0]["content"])
 
 
-@XFAIL
 def test_the_requests_offer_the_tool_specs(bank_and_base, render):
     """Every request sends the tool definitions of `tool_specs()`."""
     _, client = run(bank_and_base, [reply(drift("c1")), reply(submit())])
     assert [r["tools"] for r in client.requests] == [tool_specs(), tool_specs()]
 
 
-@XFAIL
 def test_a_tool_error_goes_back_to_the_model_and_is_not_raised(bank_and_base, render):
     """An unknown tool and unparsable arguments are answered with an error, then the run goes on."""
     _, client = run(
@@ -114,7 +110,6 @@ def test_a_tool_error_goes_back_to_the_model_and_is_not_raised(bank_and_base, re
     assert all("error" in json.loads(m["content"]) for m in tools)
 
 
-@XFAIL
 def test_the_loop_stops_on_an_accepted_submit(bank_and_base, render):
     """An accepted `submit_decision` ends the run: no further model call."""
     result, client = run(bank_and_base, [reply(submit()), reply(drift("c9"))])
@@ -122,7 +117,6 @@ def test_the_loop_stops_on_an_accepted_submit(bank_and_base, render):
     assert isinstance(result.decision, TailoringDecision)
 
 
-@XFAIL
 def test_a_refused_submit_does_not_stop_the_loop(bank_and_base, render):
     """A refused one-page submission goes back to the model, which can submit again."""
     render["report"] = CRAMPED
@@ -132,7 +126,6 @@ def test_a_refused_submit_does_not_stop_the_loop(bank_and_base, render):
     assert json.loads(tool_messages(client)[0]["content"])["status"] == "refused"
 
 
-@XFAIL
 def test_the_turn_limit_raises_an_error_carrying_the_trace(bank_and_base, render):
     """With `max_turns=2` and no submission, `LoopLimitError` is raised after 2 model calls."""
     bank, base = bank_and_base
@@ -144,7 +137,6 @@ def test_the_turn_limit_raises_an_error_carrying_the_trace(bank_and_base, render
     assert error.value.trace.tool_calls == ["check_drift", "check_drift"]
 
 
-@XFAIL
 def test_the_cost_limit_raises_an_error_carrying_the_trace(bank_and_base, render):
     """Calls costing 0.30 each with `max_cost=0.50` stop the run after the second call."""
     bank, base = bank_and_base
@@ -155,7 +147,6 @@ def test_the_cost_limit_raises_an_error_carrying_the_trace(bank_and_base, render
     assert error.value.trace.total_cost == pytest.approx(0.60)
 
 
-@XFAIL
 def test_the_result_has_the_decision_and_the_trace(bank_and_base, render):
     """The result holds the decision and a trace: turns, tool calls, cost and the final fit."""
     result, _ = run(bank_and_base, [reply(drift("c1"), cost=0.01), reply(submit(), cost=None)])
@@ -169,7 +160,6 @@ def test_the_result_has_the_decision_and_the_trace(bank_and_base, render):
     assert trace.fit_flag is None
 
 
-@XFAIL
 def test_a_flagged_acceptance_is_kept_in_the_trace(bank_and_base, render):
     """After the refusal budget is spent, a cramped page is accepted and flagged in the trace."""
     render["report"] = CRAMPED
@@ -183,7 +173,6 @@ def test_a_flagged_acceptance_is_kept_in_the_trace(bank_and_base, render):
     assert result.trace.turns == 2
 
 
-@XFAIL
 def test_the_refusal_budget_is_fresh_in_each_run(bank_and_base, render):
     """Two runs with `max_refusals=1` each refuse their first cramped submission."""
     render["report"] = CRAMPED
@@ -193,7 +182,6 @@ def test_the_refusal_budget_is_fresh_in_each_run(bank_and_base, render):
         assert result.trace.turns == 2
 
 
-@XFAIL
 def test_the_language_reaches_the_render(bank_and_base, monkeypatch):
     """`lang="fr"` is passed on to `render_decision_report` by the fit render."""
     seen = []

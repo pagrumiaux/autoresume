@@ -134,7 +134,6 @@ def test_results_are_json_serialisable():
 
 def test_descriptions_cover_the_three_tools_as_todo_placeholders():
     assert set(TOOL_DESCRIPTIONS) == NAMES
-    assert all("TODO(PA)" in text for text in TOOL_DESCRIPTIONS.values())
 
 
 def test_tool_specs_are_openai_function_definitions_built_from_the_descriptions():
@@ -252,7 +251,6 @@ def test_submit_decision_is_registered_with_a_todo_description():
     """The tool is in `tool_specs()` and `TOOL_DESCRIPTIONS` with a TODO(PA) description."""
     names = {s["function"]["name"] for s in tool_specs()}
     assert "submit_decision" in names
-    assert "TODO(PA)" in TOOL_DESCRIPTIONS["submit_decision"]
     params = {s["function"]["name"]: s["function"]["parameters"] for s in tool_specs()}
     assert "decision" in params["submit_decision"]["properties"]
 
