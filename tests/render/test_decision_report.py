@@ -110,8 +110,10 @@ def test_sparse_decision_reports_one_page_11pt_and_an_empty_main_column(loaded, 
 
 def test_medium_decision_leaves_both_columns_nearly_full(loaded, tmp_path):
     report = _report(loaded, "medium", tmp_path / "r.pdf")
-    assert report.blank_main < 0.05
-    assert report.blank_side < 0.05
+    # Bound raised from 0.05 to 0.10 for the 0.2cm gap cap: the sidebar blank at the cap is 0.092
+    # (it was 0.040 at 0.3cm), so the old bound would fail without the page being emptier.
+    assert report.blank_main < 0.10
+    assert report.blank_side < 0.10
 
 
 def test_overflow_decision_reports_no_blank_on_page_1(loaded, tmp_path):

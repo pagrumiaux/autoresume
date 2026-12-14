@@ -201,8 +201,8 @@ def test_gaps_between_jobs_grow_with_the_left_over_height(tmp_path):
 
 def test_spread_gap_is_capped(tmp_path):
     out = _compile(_data(bullets=1, extra_jobs=1), tmp_path / "r.pdf")
-    # Cap: 3 gap units of 0.3cm (25.5pt) on top of a normal gap of a few lines.
-    assert (_y_of(out, "Bullet 0") - _y_of(out, "Role1")) < 25.5 + 6 * _bullet_size(out)
+    # Cap: 3 gap units of 0.2cm (17pt) on top of a normal gap of a few lines.
+    assert (_y_of(out, "Bullet 0") - _y_of(out, "Role1")) < 17 + 6 * _bullet_size(out)
 
 
 def test_content_stays_on_one_page_whatever_the_spreading(tmp_path):
