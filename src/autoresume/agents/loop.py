@@ -1,7 +1,8 @@
 """The tailoring loop: a hand-written tool loop from a job description to a decision.
 
-User-owned core (see docs/learning/P2.S6.md). The data models below are plumbing; the loop
-itself, `tailor_loop`, is for you to write.
+`tailor_loop` calls the model with the tools until a `submit_decision` call is accepted, or
+the turn or cost limit is reached. The module also holds the loop's limits, trace and result
+types, and the prompts.
 """
 
 import json
@@ -13,7 +14,7 @@ from autoresume.agents.tailor import _format_archetype, _format_bank
 from autoresume.agents.tools import ToolContext, run_tool, tool_specs
 from autoresume.bank import Archetype, Bank
 from autoresume.bank.schema import referenced_ids
-from autoresume.llm.client import LLMClient
+from autoresume.llm.client import LLMClient, ToolCall
 from autoresume.render.fit import FitRange
 
 LOOP_STEP = "tailor_loop"  # the `step` name to log every call of the loop with
@@ -103,7 +104,9 @@ def tailor_loop(
       `trace.total_cost >= limits.max_cost`, without an accepted submission. Never make a call
       beyond `max_turns`. The tool calls of the turn that hits the turn limit are still run and
       recorded in the trace before the error is raised.
-    - What to do when the model answers with text and no tool call is your design choice.
+    - When the model answers with text and no tool call, the reply is appended to the history,
+      followed by a user message nudging it to keep using the tools and to finish with
+      `submit_decision`. The turn counts toward `limits.max_turns`.
     """
     tool_context = ToolContext(
         bank, archetype, limits.fit_range, lang, max_refusals=limits.max_refusals
@@ -127,20 +130,14 @@ def tailor_loop(
         loop_trace.turns += 1
         loop_trace.total_cost += response.cost_usd or 0.0
 
-        tool_calls = []
-        tools_outputs = []
-        for tool_call in response.tool_calls:  # Loop over tool calls
-            tool_calls.append(
-                {
-                    "id": tool_call.id,
-                    "type": "function",
-                    "function": {"name": tool_call.name, "arguments": tool_call.raw_arguments},
-                }
-            )
+        assistant_calls = []
+        tool_messages = []
+        for tool_call in response.tool_calls:
+            assistant_calls.append(_assistant_call(tool_call))
 
             tool_result = run_tool(tool_call.name, tool_call.raw_arguments, tool_context)
 
-            tools_outputs.append(
+            tool_messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": tool_call.id,
@@ -173,15 +170,24 @@ def tailor_loop(
                 }
             )
         else:
-            assistant_message["tool_calls"] = tool_calls
+            assistant_message["tool_calls"] = assistant_calls
             messages.append(assistant_message)
-            messages.extend(tools_outputs)
+            messages.extend(tool_messages)
 
     raise LoopLimitError(
         f"limit reached: {loop_trace.turns}/{limits.max_turns} turns, "
         f"${loop_trace.total_cost:.2f}/${limits.max_cost:.2f}",
         loop_trace,
     )
+
+
+def _assistant_call(tool_call: ToolCall) -> dict:
+    """Convert a `ToolCall` to the `tool_calls` entry of an assistant message."""
+    return {
+        "id": tool_call.id,
+        "type": "function",
+        "function": {"name": tool_call.name, "arguments": tool_call.raw_arguments},
+    }
 
 
 _SYSTEM_PROMPT = dedent(
@@ -219,7 +225,7 @@ _SYSTEM_PROMPT = dedent(
     3. Call render_draft on it. Read the verdict:
         - ok: go to step 4;
         - cramped or overflow: remove content (a bullet, a project or skills);
-        - too empty: add content to the column the hint names.
+        - too_empty: add content to the column the hint names.
         Change the decision and render again until it fits.
     4. Call submit_decision with the decision that fits. If it is refused, follow its hint and go
         back to step 3. Refusals are limited, so only submit a decision whose last render fitted.

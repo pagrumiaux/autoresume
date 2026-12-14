@@ -34,11 +34,11 @@ from autoresume.bank.schema import referenced_ids
 from autoresume.render.fit import FitRange
 from autoresume.render.tailored import render_decision_report
 
-# Prompt text the model reads: written by the user in P2.S6.
 LANGUAGES = ("fr", "en")
 
 logger = logging.getLogger(__name__)
 
+# What the model reads about each tool.
 TOOL_DESCRIPTIONS: dict[str, str] = {
     "render_draft": (
         "Render a decision to a throwaway PDF and report how it fills the page. Returns pages, "
@@ -57,10 +57,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "Submit your final decision. It is rendered and judged on the page fit: if accepted, "
         "the run ends. If refused, the result gives the verdict, the column and a hint: follow "
         "the hint, render again until the status is 'ok', then resubmit. Refusals are limited, "
-        "body_size (points), blank_main and blank_side (blank fraction of each column, 0 to 1), "
-        "status ('ok', 'cramped', 'too_empty', or 'overflow' for 2+ pages), column (the column "
-        "the status names, or null) and a hint on what to change. Free and unlimited: render "
-        "after each change until the status is 'ok'."
+        "so submit only a decision whose last render was 'ok'. A decision on 2+ pages is always "
+        "refused."
     ),
 }
 
