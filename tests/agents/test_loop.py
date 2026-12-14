@@ -27,7 +27,7 @@ FIXTURES = Path(__file__).parent.parent / "fixtures"
 XFAIL = pytest.mark.xfail(strict=True, reason="TODO(PA): tailor_loop is written in P2.S6")
 DECISION = {"id": "d", "extends": "developer"}
 GOOD = {"pages": 1, "body_size": 10.5, "blank_main": 0.02, "blank_side": 0.03}
-CRAMPED = {"pages": 1, "body_size": 9.0, "blank_main": 0.0, "blank_side": 0.0}
+CRAMPED = {"pages": 1, "body_size": 8.5, "blank_main": 0.0, "blank_side": 0.0}
 
 
 @pytest.fixture
@@ -179,7 +179,7 @@ def test_a_flagged_acceptance_is_kept_in_the_trace(bank_and_base, render):
         LoopLimits(max_refusals=1),
     )
     assert result.trace.fit_flag == "cramped"
-    assert result.trace.body_size == 9.0
+    assert result.trace.body_size == 8.5
     assert result.trace.turns == 2
 
 
