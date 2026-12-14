@@ -50,8 +50,8 @@
 
 // Left-over height is spread as extra gaps in each column independently. One gap unit `u` goes
 // 3u between job experiences, 2u before a later section (Education, Projects), 1u between
-// other entries; `gap-cap` bounds u so nothing looks stretched (experiences: at most 0.9cm).
-#let gap-cap = 0.3cm
+// other entries; `gap-cap` bounds u so nothing looks stretched (experiences: at most 0.6cm).
+#let gap-cap = 0.2cm
 #let gap-step = 0.5pt
 // The list ends with an exact 0pt: the cap is not a multiple of the step, so the last stepped
 // value is a sliver above zero, and content that fills the page to the hundredth of a point
@@ -122,15 +122,15 @@
     set text(fill: white)
     set par(leading: 0.55em)
     text(size: 1.58 * b, weight: "bold")[#d.name]
-    v(0.7em)
-    if d.phone != none { text(size: 1.2 * b)[#icon("icons/phone.svg") #h(0.3em) #d.phone] }
-    set text(size: 0.95 * b)
+    v(0.4em)
+    if d.phone != none { text(size: 1.28 * b)[#icon("icons/phone.svg") #h(0.3em) #d.phone] }
+    set text(size: 1.0 * b)
     if d.links.len() > 0 {
-      v(0.55em)
+      v(0.35em)
       grid(
         columns: (1fr, 1fr),
         column-gutter: 0.3em,
-        row-gutter: 0.45em,
+        row-gutter: 0.3em,
         ..d.links.map(l => [#icon(icon-path(l.label)) #h(0.25em) #link(url-of(l.url))[#l.label]]),
       )
     }
@@ -195,7 +195,7 @@
   // first section of each column starts at the same vertical position in row 2.
   grid(
     columns: (6.2cm, 1fr),
-    grid.cell(fill: accent, inset: (x: 0.8cm, y: 0.9cm * k), identity),
+    grid.cell(fill: accent, inset: (x: 0.8cm, y: 0.6cm * k), identity),
     grid.cell(inset: (x: 1cm, top: 1.2cm * k, bottom: 0.2cm * k), headline),
     grid.cell(inset: (x: 0.8cm, top: 0.5cm * k, bottom: 1.2cm * k), sidebar-rest),
     grid.cell(inset: (x: 1cm, top: 0.5cm * k, bottom: 1.2cm * k), main-rest),
