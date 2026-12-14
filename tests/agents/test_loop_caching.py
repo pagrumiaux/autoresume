@@ -109,7 +109,6 @@ def test_the_prefix_holds_no_model_reply_and_no_tool_result() -> None:
     assert {role for role, _ in found}.isdisjoint({"assistant", "tool"})
 
 
-@XFAIL
 def test_the_tool_list_is_the_same_on_every_request() -> None:
     """The tools are part of the cached prefix, so every request sends the same list."""
     _, client = run_two_turns()
