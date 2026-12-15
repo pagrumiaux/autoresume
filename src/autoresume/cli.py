@@ -26,7 +26,7 @@ from autoresume.agents.tailor import TailoringError, tailor
 from autoresume.bank.loader import BankLoadError, load_bank
 from autoresume.bank.schema import Archetype, Bank, Experience, Project
 from autoresume.bank.writer import write_draft
-from autoresume.llm.client import LLMClient, LLMResult
+from autoresume.llm.client import LLMClient, LLMResult, Transcript
 from autoresume.render.fit import FitRange
 from autoresume.render.render import render as render_pdf
 from autoresume.render.tailored import render_decision
@@ -97,6 +97,7 @@ class _UsageClient:
     """Wraps an LLM client and sums the tokens and cost of every call."""
 
     inner: LLMClient
+    transcript: Transcript | None = None
     calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
@@ -105,6 +106,10 @@ class _UsageClient:
     def complete(self, messages: Sequence[dict], **kwargs) -> LLMResult:
         """Forward the request and add its usage to the totals."""
         result = self.inner.complete(messages, **kwargs)
+        if self.transcript is not None:
+            self.transcript.record(
+                messages, model=kwargs["model"], step=kwargs["step"], reply=result
+            )
         self.calls += 1
         self.input_tokens += result.input_tokens or 0
         self.output_tokens += result.output_tokens or 0
@@ -154,6 +159,9 @@ def tailor_command(
     max_refusals: Annotated[
         int | None, typer.Option(help="Loop: out-of-range submissions refused.")
     ] = None,
+    transcript: Annotated[
+        bool, typer.Option("--transcript", help="Write transcript.jsonl: every model call.")
+    ] = False,
 ) -> None:
     """Tailor an archetype to a job description and save a new application folder."""
     _check_lang(lang)
@@ -168,6 +176,8 @@ def tailor_command(
         folder.mkdir(parents=True)
     except FileExistsError:
         _fail(f"Application folder already exists: {folder}")
+    if transcript:
+        client.transcript = Transcript(folder / "transcript.jsonl")
 
     jd_text = jd.read_text(encoding="utf-8")
     (folder / "job_description.md").write_text(jd_text, encoding="utf-8")
@@ -184,6 +194,8 @@ def tailor_command(
         _write_trace(folder, exc.trace)  # keep the partial run for comparison
         _fail(f"Tailoring loop stopped: {exc}. Trace kept in {folder}")
     except TailoringError as exc:
+        if transcript:  # the calls made so far are worth reading: keep them with the folder
+            _fail(f"Tailoring failed: {exc}. Folder and transcript kept in {folder}")
         shutil.rmtree(folder)  # nothing worth keeping yet: let the user retry with the same name
         _fail(f"Tailoring failed: {exc}")
     if trace is not None:
