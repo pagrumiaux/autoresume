@@ -1,4 +1,4 @@
-"""Spec for cached tokens in the call log (P2.S8).
+"""Spec for cached tokens in the call log.
 
 Goal: The call log records cached and cache-write prompt tokens when the provider's usage reports
 them (null otherwise), and messages carrying `cache_control` blocks reach the API unchanged, so

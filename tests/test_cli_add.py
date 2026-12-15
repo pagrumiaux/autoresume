@@ -1,4 +1,4 @@
-"""Tests for `add experience` and `add project` (P1.S15): model steps and writer are faked."""
+"""Tests for `add experience` and `add project`: model steps and writer are faked."""
 
 from datetime import date
 from pathlib import Path

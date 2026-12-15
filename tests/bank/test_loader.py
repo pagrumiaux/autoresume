@@ -1,6 +1,6 @@
-"""Tests for the bank loader (P0.S17).
+"""Tests for the bank loader.
 
-Goal: Functions that read a bank directory (the layout chosen in P0.S5) from YAML into your
+Goal: Functions that read a bank directory from YAML into
 models, with errors that say which file and what is wrong.
 
 Contract assumed (the task leaves it open): `load_bank(path)` returns `(bank, archetypes)`
@@ -177,13 +177,13 @@ def test_empty_extends_rejected_naming_file(tmp_path):
 
 
 def test_bank_yaml_without_education_names_file_and_field(tmp_path):
-    """A bank.yaml with no education list is rejected, naming file and field (P0.S18)."""
+    """A bank.yaml with no education list is rejected, naming file and field."""
     no_edu = f"{SKILLS}experiences:\n{EXPERIENCE}projects:\n{PROJECT}"
     with pytest.raises(BankLoadError, match=r"(?s)bank\.yaml.*education"):
         load_bank(make_bank(tmp_path, bank=no_edu))
 
 
 def test_bank_yaml_education_years_are_loaded_as_integers(tmp_path):
-    """Education years in YAML come out as ints (P0.S18)."""
+    """Education years in YAML come out as ints."""
     bank, _ = load_bank(make_bank(tmp_path))
     assert (bank.education[0].start, bank.education[0].end) == (2018, 2020)

@@ -1,4 +1,4 @@
-"""Tests for scripts/calibrate_fit.py (P2.S13).
+"""Tests for scripts/calibrate_fit.py.
 
 Goal: A script renders a series of resumes from your real bank, from dense to sparse, and writes a
 table of their fit numbers with an empty label column, so you can label them and we read the good

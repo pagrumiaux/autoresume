@@ -1,4 +1,4 @@
-"""Spec for the OpenRouter client and call log (P1.S2).
+"""Spec for the OpenRouter client and call log.
 
 Goal: A thin client over the `openai` SDK pointed at OpenRouter, which sends a chat request,
 returns the text with its usage, and logs every call as one JSONL line, so later tasks call one

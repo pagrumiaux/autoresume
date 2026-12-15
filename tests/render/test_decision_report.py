@@ -1,4 +1,4 @@
-"""Tests for render_decision_report (P2.S2).
+"""Tests for render_decision_report.
 
 Goal: Rendering a decision can also report the body text size the template chose, so the loop
 can tell a comfortable one-page fit from a cramped one at the 9pt minimum.
@@ -89,7 +89,6 @@ def test_render_decision_keeps_returning_the_page_count(loaded, name, tmp_path):
     assert result == len(PdfReader(out).pages)
 
 
-# P2.S12
 # Goal: Rendering a decision also reports how much of the page each column leaves empty once the
 # gaps are at their cap, so the loop can tell a too-empty page from a well-filled one at 11pt.
 

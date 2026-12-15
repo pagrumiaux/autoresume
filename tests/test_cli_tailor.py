@@ -1,4 +1,4 @@
-"""Tests for the `tailor` command (P1.S10): `tailor` and the LLM client are faked."""
+"""Tests for the `tailor` command: `tailor` and the LLM client are faked."""
 
 import json
 from datetime import date
@@ -129,7 +129,7 @@ def test_unknown_archetype_exits_nonzero(env):
     assert "zzz" in result.output
 
 
-# --- `tailor --loop` (P2.S7) ---------------------------------------------------------------
+# --- `tailor --loop` ---------------------------------------------------------------
 #
 # Goal: `autoresume tailor --loop` runs the tailoring loop instead of the single call and saves
 # its trace in the application folder, so both can be compared on the same job descriptions.

@@ -1,4 +1,4 @@
-"""Tests for render() and page_count() (P0.S12).
+"""Tests for render() and page_count().
 
 Goal: A function that turns a bank and an archetype into a PDF through the template, with a proper
 FR/EN heading for every skill category, and a function that returns a PDF's page count, which later
@@ -6,7 +6,7 @@ agents use to check the one-page limit.
 
 Assumptions: `render(bank, archetype, lang, out)` and `page_count(pdf)` are importable from
 `autoresume.render`; paths are `pathlib.Path`; render compiles through `typst.compile(...)` with the
-template data as JSON in `sys_inputs["data"]` (the P0.S11 contract), which some tests capture.
+template data as JSON in `sys_inputs["data"]` (the template's input), which some tests capture.
 """
 
 import io

@@ -1,4 +1,4 @@
-"""Tests for FitRange and its verdict (P2.S16).
+"""Tests for FitRange and its verdict.
 
 Goal: A `FitRange` holds the limits of a good page and judges a `FitReport` as ok, cramped or
 too empty, so the tools and the stop rule share one verdict.
