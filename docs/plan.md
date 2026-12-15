@@ -542,6 +542,8 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.S10 — [Human] Cache the bank prefix and measure the gain
 - goal: You place the cache breakpoints in the interview and loop requests and measure tokens and cost before and after, so you learn how caching works and what it saves here.
+- dropped: true
+- reason: prompt caching postponed; the issue Q-prompt-caching tracks it
 - depends_on: [P2.S6, P2.S9]
 - acceptance:
   - every test in `tests/agents/test_interview_caching.py` and `tests/agents/test_loop_caching.py` passes with its xfail marker removed; PR titled `P2.S10: …`, reviewed by pr-reviewer, merged
@@ -550,25 +552,36 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.S11 — [Human] Compare the loop with the single call
 - goal: You run the loop and the single call on the same real job descriptions and decide whether the loop becomes the default, so phase 3 builds on the better one.
-- depends_on: [P2.S7, P2.S10, P2.S15]
+- depends_on: [P2.S7, P2.S15]
 - acceptance:
   - the issue closing this task gives, for at least 2 real job descriptions: pages, body size, blanks, fit flag, turns, cost and your judgment of each result (notes kept in `autoresume-data`, never in this repo)
   - it says whether `--loop` becomes the default and whether the fit range, the maximum refusals or the turn and cost limits change; each change is filed as a `Q-` issue
-- notes: Run after caching and calibration so costs and fit limits match what you will use from now on. Flagged results show where giving the model template parameters (gap cap, size range) could help.
+- notes: Run after calibration so costs and fit limits match what you will use from now on. Flagged results show where giving the model template parameters (gap cap, size range) could help.
+
+### P2.S17 — Remove the caching files and development notes
+- goal: The postponed prompt caching tests and brief are gone, and docstrings, comments and test data say what the code does, not how the project was built, so a reader of the public repo sees no task IDs or notes addressed to you.
+- touches: [src/, tests/, scripts/, docs/learning/P2.S10.md]
+- acceptance:
+  - `tests/agents/test_interview_caching.py`, `tests/agents/test_loop_caching.py` and `docs/learning/P2.S10.md` are deleted; the cached-token fields of the call log and their tests stay
+  - `grep -rnE "TODO\(PA\)|written by you|\bP[0-9]+\.(S[0-9]+|Z|D)\b" src tests scripts` prints only lines in files under `src/autoresume/agents/` other than `tools.py`, in `src/autoresume/bank/schema.py`, or naming a task that is not done
+  - the PR body lists every line that grep still prints, so you can clean your own files
+  - apart from those deletions, the diff changes only comments, docstrings and YAML comments; all tests pass with their assertions unchanged
+  - `gh pr diff <n> --name-only` lists no file under `src/autoresume/agents/` other than `tools.py`, and not `src/autoresume/bank/schema.py`
+- size: S
 
 ### P2.Z — Cleanup
 - goal: Remove duplication and simplify the phase's agent-written code, with no change in behaviour.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16]
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17]
 - touches: [src/autoresume/llm/, src/autoresume/render/, src/autoresume/cli.py, src/autoresume/agents/tools.py, scripts/calibrate_fit.py, tests/]
 - acceptance:
-  - no duplicated helpers across the phase; all existing tests pass unchanged
+  - no duplicated helpers across the phase; all remaining tests pass with their assertions unchanged
   - `gh pr diff <n> --name-only` lists no file under `src/autoresume/agents/` other than `tools.py`, and `TOOL_DESCRIPTIONS` is unchanged
 - test_first: false
 - notes: Deliberately does not wait for the [Human] code tasks; it leaves your code alone.
 
 ### P2.D — Docs
 - goal: README section for `tailor --loop`, its options and trace file, the fit calibration script, and the cached tokens in the call log, and a Phase 2 entry in the CHANGELOG.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16]
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17]
 - touches: [README.md, CHANGELOG.md]
 - acceptance:
   - README covers `autoresume tailor --loop` and its limit options, what `trace.json` holds, how to run and label the fit calibration, and the cached-token fields of the call log
