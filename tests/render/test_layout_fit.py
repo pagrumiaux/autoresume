@@ -1,4 +1,4 @@
-"""Tests for the resume template layout (Q-resume-layout-fit): size, top band, link icons.
+"""Tests for the resume template layout: size, top band, link icons.
 
 Fixtures and synthetic data only. Template data is built by hand (the shape in resume.typ).
 """
@@ -284,7 +284,7 @@ def test_an_already_capitalised_first_skill_label_is_unchanged(tmp_path):
 
 
 def test_content_that_fits_the_page_to_the_last_hundredth_of_a_point_still_compiles(tmp_path):
-    """B-calibrate-typst-none: a column filling the page left no gap that fit (none * int)."""
+    """A column filling the page leaves no gap that fits (none * int)."""
     data = _data(bullets=2, words=15, extra_jobs=4, filler=12, projects=2, skills=1)
     out = _compile(data, tmp_path / "r.pdf")
     assert page_count(out) == 1

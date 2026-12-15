@@ -1,4 +1,4 @@
-"""Soft skills of the fake banks never reach the PDF (Q-soft-category, issue #20)."""
+"""Soft skills of the fake banks never reach the PDF."""
 
 import pytest
 from test_template import BANK_DIRS, _build_data, _compile, _text

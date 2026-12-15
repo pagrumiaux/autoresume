@@ -1,4 +1,4 @@
-"""Tests for the public exports of `autoresume.bank` (Q-export-load-bank).
+"""Tests for the public exports of `autoresume.bank`.
 
 Goal: callers can write `from autoresume.bank import load_bank, BankLoadError` without knowing
 that the loader lives in `autoresume.bank.loader`.
