@@ -1,7 +1,7 @@
-"""Tests for P0.S9.
+"""Tests for the layout directions.
 
 Goal: Three one-page resume layouts in Typst with hard-coded fake content, rendered to PDF,
-so you can pick a design before the real template is built.
+so a design can be picked before the real template is built.
 """
 
 import re

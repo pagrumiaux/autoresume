@@ -1,4 +1,4 @@
-"""Spec for the bank `education` list (P0.S18, docs/decisions/2026-11-24-education-on-bank.md).
+"""Spec for the bank `education` list.
 
 Goal: The bank has an `education` list (institution, degree, optional topic, start and end
 years), so the resume template prints degrees from the bank like everything else.

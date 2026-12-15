@@ -1,4 +1,4 @@
-"""Tests for archetype inheritance resolved by `load_bank` (B-archetype-inheritance).
+"""Tests for archetype inheritance resolved by `load_bank`.
 
 Contract: every archetype `load_bank` returns has every field set; `bullets` and `signals` are
 plain lists (no ListDelta); `extends` stays set. A field left out takes the parent's value, a

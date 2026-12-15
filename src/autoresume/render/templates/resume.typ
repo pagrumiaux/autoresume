@@ -1,10 +1,10 @@
-// One-page resume, sidebar layout (P0.S10 direction, examples/layouts/sidebar.typ).
+// One-page resume, sidebar layout (examples/layouts/sidebar.typ).
 // Input: one JSON string in `sys.inputs.data`, already resolved to one language.
 // Every key must be present; null is allowed only for phone, topic and end. Optional: category_titles {category id: heading}, used for skill headings
 // (fallback: built-in languages/data titles, then the raw category id).
 // The text size adapts: the largest body size in a bounded range that fits one page is used
 // (headings, spacing and insets scale with it). If even the minimum overflows, the minimum is
-// kept and the overflow flows to a second page; the page-count check of P0.S12 catches it.
+// kept and the overflow flows to a second page; the page-count check catches it.
 // Link icons live in icons/ (see icons/NOTICE.md); unknown link labels get a generic icon.
 // Keys: lang ("fr"|"en"), name, phone, links [{label, url}], headline, summary (optional, may be
 // absent or null: nothing is printed),

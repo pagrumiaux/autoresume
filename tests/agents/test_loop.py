@@ -1,4 +1,4 @@
-"""Tests for the tailoring loop (P2.S5, written by you in P2.S6).
+"""Tests for the tailoring loop.
 
 Goal: the hand-written tool loop that turns a job description into a one-page decision.
 

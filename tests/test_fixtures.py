@@ -1,4 +1,4 @@
-"""Tests for the fake example data (P0.S8).
+"""Tests for the fake example data.
 
 Goal: A small fake bank and fake archetypes for a fictional person, valid against the schema,
 for tests and demos without personal data.
@@ -120,7 +120,7 @@ def test_fake_data_has_no_contact_details(base):
         assert not re.search(r"\+\d[\d .-]{7,}\d|\b0\d([ .-]?\d{2}){4}\b", content), "phone number"
 
 
-# --- Education (P0.S18): every bank has a fictional entry with FR and EN text ---
+# --- Education: every bank has a fictional entry with FR and EN text ---
 
 
 @pytest.mark.parametrize("base", BANK_DIRS, ids=["examples", "fixtures"])

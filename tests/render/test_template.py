@@ -1,9 +1,9 @@
-"""Tests for the resume Typst template (P0.S11).
+"""Tests for the resume Typst template.
 
 Goal: The chosen layout as a Typst template that reads resume data instead of hard-coded text,
 in FR or EN.
 
-Contract assumed here (the task does not fix it; P0.S12 builds this data from a bank):
+Contract assumed here (not fixed elsewhere; the render function builds this data from a bank):
 - the template is `src/autoresume/render/templates/resume.typ`;
 - it reads one JSON string from the Typst input `data` (`sys.inputs.data`);
 - the data is already resolved to one language (plain strings, not {fr, en} pairs), with
@@ -38,7 +38,7 @@ LINKS = [
 
 
 def _build_data(bank: Bank, archetype: Archetype, lang: str) -> dict:
-    """Hand-build template data from a bank and an archetype (what P0.S12 will automate)."""
+    """Hand-build template data from a bank and an archetype (what render() automates)."""
     chosen = list(archetype.bullets or [])
     skills = {s.id: s for s in bank.skills}
     experiences = []

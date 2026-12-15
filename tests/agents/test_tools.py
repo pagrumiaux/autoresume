@@ -1,8 +1,8 @@
-"""Tests for the read-only tools of the tailoring loop (P2.S3).
+"""Tests for the read-only tools of the tailoring loop.
 
 Goal: The functions the model may call to look around (render a draft and report its fit, check
-drift), their argument schemas, their OpenAI-format definitions and a dispatcher, so the loop you
-write only routes calls and results.
+drift), their argument schemas, their OpenAI-format definitions and a dispatcher, so the loop
+only routes calls and results.
 
 Interface assumed (the task does not name it): `autoresume.agents.tools` exposes
 `ToolContext(bank=, base=, fit_range=, lang="en")` (`base` is the base Archetype), `tool_specs()`,
@@ -225,11 +225,10 @@ def test_an_unexpected_failure_is_logged_and_returned_as_an_error(monkeypatch, c
     assert "typst exploded" in caplog.text
 
 
-# submit_decision (P2.S4)
+# submit_decision
 #
 # Goal: The `submit_decision` tool, which validates the final decision and applies the stop rule
-# of the decision record (a fit range and a refusal budget), so the loop knows when the model is
-# done.
+# (a fit range and a refusal budget), so the loop knows when the model is done.
 #
 # Interface assumed (the task does not name it): `ToolContext` gains `refusals: int = 0` and
 # `max_refusals: int = 2`. `submit_decision` takes `{"decision": {...}}` and returns

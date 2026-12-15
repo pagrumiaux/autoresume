@@ -1,4 +1,4 @@
-"""Spec for tool calls in the LLM client (P2.S1).
+"""Spec for tool calls in the LLM client.
 
 Goal: `LLMClient.complete` can send tool definitions and return the model's tool calls next to
 its text, and `FakeLLMClient` can replay scripted tool calls, so the tailoring loop can be written

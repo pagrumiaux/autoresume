@@ -1,4 +1,4 @@
-"""Tests for the resume header: the bank's `profile` reaches the PDF (B-resume-missing-header)."""
+"""Tests for the resume header: the bank's `profile` reaches the PDF."""
 
 import json
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Tests for the `render` command (P0.S13).
+"""Tests for the `render` command.
 
 Goal: `autoresume render` exposes the render function on the command line, reading the bank from
 `AUTORESUME_DATA_DIR` by default.

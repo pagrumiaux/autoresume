@@ -1,6 +1,6 @@
 """Tests for the data guard.
 
-Task P0.S3 goal: Pre-commit runs ruff and blocks any commit that stages a file from the data
+Goal: Pre-commit runs ruff and blocks any commit that stages a file from the data
 dir, and GitHub Actions runs ruff and pytest on every PR, so personal data can't leak and main
 stays green.
 

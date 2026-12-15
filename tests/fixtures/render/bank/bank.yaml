@@ -1,4 +1,4 @@
-# Fake bank for the render-report fixtures (P2.S2): the unit-test bank plus long bullets.
+# Fake bank for the render-report fixtures: the unit-test bank plus long bullets.
 profile:
   name: Test Person
   website: test-person.example.org

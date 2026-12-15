@@ -1,8 +1,8 @@
-"""Tests for scripts/calibrate_fit.py (P2.S13).
+"""Tests for scripts/calibrate_fit.py.
 
-Goal: A script renders a series of resumes from your real bank, from dense to sparse, and writes a
-table of their fit numbers with an empty label column, so you can label them and we read the good
-range from your labels.
+Goal: A script renders a series of resumes from the real bank, from dense to sparse, and writes a
+table of their fit numbers with an empty label column, so that the good range can be read from
+the labels.
 
 Extra criterion agreed with the user: the calibration PDFs show a thin red line at the measured
 bottom of each column, so the blank numbers can be checked by eye. It is a template option set

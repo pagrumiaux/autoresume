@@ -1,4 +1,4 @@
-"""Tests for render_decision (P1.S9)."""
+"""Tests for render_decision."""
 
 import json
 from pathlib import Path
