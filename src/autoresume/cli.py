@@ -194,6 +194,8 @@ def tailor_command(
         _write_trace(folder, exc.trace)  # keep the partial run for comparison
         _fail(f"Tailoring loop stopped: {exc}. Trace kept in {folder}")
     except TailoringError as exc:
+        if transcript:  # the calls made so far are worth reading: keep them with the folder
+            _fail(f"Tailoring failed: {exc}. Folder and transcript kept in {folder}")
         shutil.rmtree(folder)  # nothing worth keeping yet: let the user retry with the same name
         _fail(f"Tailoring failed: {exc}")
     if trace is not None:

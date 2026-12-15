@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 from autoresume import cli
 from autoresume.agents.decision import TailoringDecision
 from autoresume.agents.loop import LoopLimitError, LoopTrace, TailorResult
+from autoresume.agents.tailor import TailoringError
 from autoresume.bank import load_bank
 from autoresume.llm import FakeLLMClient, LLMClient
 from autoresume.llm.client import LLMResult, ToolCall
@@ -180,3 +181,49 @@ def test_llm_call_log_is_unchanged_by_transcript(tmp_path, monkeypatch):
         "cache_write_tokens",
     }
     assert line["step"] == "tailor"
+
+
+def _failing_single_call(monkeypatch):
+    def fake_tailor(jd_text, bank, archetype, client, model):
+        client.complete([{"role": "user", "content": "PROMPT"}], model=model, step="tailor")
+        raise TailoringError("bad decision")
+
+    monkeypatch.setattr(cli, "tailor", fake_tailor)
+
+
+def test_failed_single_call_keeps_folder_and_transcript_with_flag(env, monkeypatch):
+    data, jd, _ = env
+    _failing_single_call(monkeypatch)
+    result = _run(jd, "--transcript")
+    assert result.exit_code != 0
+    assert "bad decision" in result.output
+    folder = _folder(data)
+    assert (folder / "job_description.md").is_file()
+    assert len(_lines(folder / "transcript.jsonl")) == 1
+    assert str(folder) in result.output
+
+
+def test_failed_single_call_removes_folder_without_flag(env, monkeypatch):
+    data, jd, _ = env
+    _failing_single_call(monkeypatch)
+    result = _run(jd)
+    assert result.exit_code != 0
+    assert not _folder(data).exists()
+
+
+def test_real_loop_tool_result_reaches_next_transcript_line(env, monkeypatch):
+    """The real `tailor_loop` on a fake client: turn 1 tool result is in the turn 2 line."""
+    data, jd, fake = env
+    bad_tool_call = ToolCall("c1", "check_drift", None, "{}")
+    fake.responses[:] = [
+        LLMResult("", 0, 0, None, 0.0, tool_calls=[bad_tool_call]),
+        LLMResult("thinking", 0, 0, None, 0.0),
+    ]
+    result = _run(jd, "--loop", "--transcript", "--max-turns", "2")
+    assert result.exit_code != 0  # the limit is reached before any submission
+    lines = _lines(_folder(data) / "transcript.jsonl")
+    assert len(lines) == 2
+    tool_messages = [m for m in lines[1]["messages"] if m["role"] == "tool"]
+    assert len(tool_messages) == 1
+    assert tool_messages[0]["tool_call_id"] == "c1"
+    assert "error" in json.loads(tool_messages[0]["content"])
