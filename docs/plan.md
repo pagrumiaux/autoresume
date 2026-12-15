@@ -552,11 +552,35 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.S11 — [Human] Compare the loop with the single call
 - goal: You run the loop and the single call on the same real job descriptions and decide whether the loop becomes the default, so phase 3 builds on the better one.
-- depends_on: [P2.S7, P2.S15]
+- depends_on: [P2.S7, P2.S15, P2.S19]
 - acceptance:
   - the issue closing this task gives, for at least 2 real job descriptions: pages, body size, blanks, fit flag, turns, cost and your judgment of each result (notes kept in `autoresume-data`, never in this repo)
   - it says whether `--loop` becomes the default and whether the fit range, the maximum refusals or the turn and cost limits change; each change is filed as a `Q-` issue
-- notes: Run after calibration so costs and fit limits match what you will use from now on. Flagged results show where giving the model template parameters (gap cap, size range) could help.
+- notes: Use `scripts/compare_tailor.py` for the runs and read the transcripts for the judgment. Run after calibration so costs and fit limits match what you will use from now on. Flagged results show where giving the model template parameters (gap cap, size range) could help.
+
+### P2.S18 — Transcript of every model call in `tailor`
+- goal: You can read what the single call and the loop did, call by call, so your comparison in P2.S11 rests on the full exchanges and not only on totals.
+- depends_on: [P2.S7]
+- touches: [src/autoresume/llm/client.py, src/autoresume/cli.py, tests/]
+- acceptance:
+  - `autoresume tailor --transcript`, with or without `--loop`, writes `transcript.jsonl` in the application folder: one line per model call with the step name, the full messages sent (tool results included), the reply text and each tool call with its arguments; without `--transcript` no such file is written; tested with a fake client
+  - a test asserts the transcript path is inside `AUTORESUME_DATA_DIR`
+  - lines are written as calls happen, so a loop stopped by a limit keeps its transcript next to `trace.json`; tested
+  - the call log `llm.jsonl` and its fields are unchanged
+  - the capture is logging plumbing in the client: no prompt changes, and `gh pr diff <n> --name-only` lists no file under `src/autoresume/agents/` other than `tools.py`
+- size: S
+
+### P2.S19 — Script comparing the single call and the loop
+- goal: One command runs both modes on the same job descriptions and prints their results side by side, so P2.S11 is quick to run and to repeat later.
+- depends_on: [P2.S15, P2.S18]
+- touches: [scripts/compare_tailor.py, tests/test_compare_tailor.py]
+- acceptance:
+  - `uv run python scripts/compare_tailor.py --archetype <id> --jd <file> [--jd <file> ...]` runs, for each job description, the single call and the loop with transcripts, into two application folders under `AUTORESUME_DATA_DIR`, and prints one row per run: the `FitReport` fields (`pages`, `body_size`, `blank_main`, `blank_side`), the `FitRange` verdict status, turns and cost
+  - the single call's row is measured with `render_decision_report` and `FitRange().check`, as the loop's is; a test asserts the single-call row's status equals `FitRange().check` on the report of a known decision
+  - the printed table holds numbers and folder names only, no resume or job description text
+  - the script's tests replace both tailoring functions with fakes; no real LLM call
+  - `gh pr diff <n> --name-only` lists no file under `src/`
+- size: S
 
 ### P2.S17 — Remove the caching files and development notes
 - goal: The postponed prompt caching tests and brief are gone, and docstrings, comments and test data say what the code does, not how the project was built, so a reader of the public repo sees no task IDs or notes addressed to you.
@@ -571,7 +595,7 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.Z — Cleanup
 - goal: Remove duplication and simplify the phase's agent-written code, with no change in behaviour.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17]
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17, P2.S18, P2.S19]
 - touches: [src/autoresume/llm/, src/autoresume/render/, src/autoresume/cli.py, src/autoresume/agents/tools.py, scripts/calibrate_fit.py, tests/]
 - acceptance:
   - no duplicated helpers across the phase; all remaining tests pass with their assertions unchanged
@@ -581,7 +605,7 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.D — Docs
 - goal: README section for `tailor --loop`, its options and trace file, the fit calibration script, and the cached tokens in the call log, and a Phase 2 entry in the CHANGELOG.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17]
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17, P2.S18, P2.S19]
 - touches: [README.md, CHANGELOG.md]
 - acceptance:
   - README covers `autoresume tailor --loop` and its limit options, what `trace.json` holds, how to run and label the fit calibration, and the cached-token fields of the call log
