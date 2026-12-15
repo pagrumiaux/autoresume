@@ -179,6 +179,39 @@ class LLMClient:
             f.write(json.dumps(entry) + "\n")
 
 
+class Transcript:
+    """Appends one JSON line per model call: the messages sent, the reply and its tool calls.
+
+    Each line is written as soon as its call returns, so a run stopped later keeps its lines.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def record(
+        self, messages: Sequence[dict[str, Any]], *, model: str, step: str, reply: LLMResult
+    ) -> None:
+        """Append the exchange of one call to the transcript file."""
+        entry: dict[str, Any] = {
+            "step": step,
+            "model": model,
+            "messages": list(messages),
+            "reply": reply.text,
+            "tool_calls": [
+                {
+                    "id": call.id,
+                    "name": call.name,
+                    "arguments": call.arguments,
+                    "raw_arguments": call.raw_arguments,
+                    "parse_error": call.parse_error,
+                }
+                for call in reply.tool_calls
+            ],
+        }
+        with self._path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
 @dataclass
 class FakeLLMClient:
     """Returns queued responses in order and records the requests."""
