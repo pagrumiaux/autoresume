@@ -1,10 +1,14 @@
 """Run the single call and the tool loop on the same job descriptions, and print them side by side.
 
 For each `--jd` file, writes two application folders under `$AUTORESUME_DATA_DIR/applications`:
-`<date>_compare-single-<stem>` and `<date>_compare-loop-<stem>`. Each holds `transcript.jsonl`
-(every model call), `job_description.md`, `decision.json` and `resume.pdf`; the loop's folder also
-holds `trace.json`. Both runs are measured the same way: `render_decision_report` and
-`FitRange().check`.
+`<date>_compare-single-<stem>-<tag>` and `<date>_compare-loop-<stem>-<tag>`. The tag is `--tag`, or
+the time of the run (HHMM) when it is not given, so repeat runs on the same day do not collide.
+Each folder holds `transcript.jsonl` (every model call), `job_description.md`, `decision.json` and
+`resume.pdf`; the loop's folder also holds `trace.json`. Both runs are measured the same way:
+`render_decision_report` and `FitRange().check`.
+
+Each row is printed as soon as its run finishes. A run that raises an unexpected error is printed
+as a `failed` row and the other runs go on.
 
 The printed table holds folder names and numbers only, never resume or job description text.
 
@@ -14,7 +18,8 @@ Usage: uv run python scripts/compare_tailor.py --archetype <id> --jd <file> [--j
 import argparse
 import os
 import sys
-from datetime import date
+from collections.abc import Callable
+from datetime import date, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -23,13 +28,14 @@ from autoresume.agents.loop import LoopLimitError, LoopLimits, LoopTrace, tailor
 from autoresume.agents.tailor import TailoringError, tailor
 from autoresume.bank.loader import BankLoadError, load_bank
 from autoresume.bank.schema import Archetype, Bank
-from autoresume.llm.client import Transcript
+from autoresume.llm.client import LLMClient, Transcript
 from autoresume.render.fit import FitRange
 from autoresume.render.tailored import render_decision_report
 
 MODES = ("single", "loop")
 NO_DECISION = "no decision"
 NOT_ONE_PAGE = "not one page"
+FAILED = "failed"
 
 
 class Row(NamedTuple):
@@ -46,9 +52,9 @@ class Row(NamedTuple):
     cost: float
 
 
-def _folder(data_dir: Path, mode: str, stem: str) -> Path:
-    """The application folder of one run: `<date>_compare-<mode>-<stem>`."""
-    return data_dir / "applications" / f"{date.today().isoformat()}_compare-{mode}-{stem}"
+def _folder(data_dir: Path, mode: str, stem: str, tag: str) -> Path:
+    """The application folder of one run: `<date>_compare-<mode>-<stem>-<tag>`."""
+    return data_dir / "applications" / f"{date.today().isoformat()}_compare-{mode}-{stem}-{tag}"
 
 
 def _no_decision(folder: Path, mode: str, turns: int, cost: float) -> Row:
@@ -59,6 +65,7 @@ def _no_decision(folder: Path, mode: str, turns: int, cost: float) -> Row:
 def _run_mode(
     mode: str,
     folder: Path,
+    client: cli._UsageClient,
     jd_text: str,
     bank: Bank,
     base: Archetype,
@@ -66,12 +73,7 @@ def _run_mode(
     lang: str,
     fit: FitRange,
 ) -> Row:
-    """Run one mode into its new `folder` and return its row."""
-    folder.mkdir(parents=True)
-    client = cli._UsageClient(cli._make_client())
-    client.transcript = Transcript(folder / "transcript.jsonl")
-    (folder / "job_description.md").write_text(jd_text, encoding="utf-8")
-
+    """Run one mode, writing into `folder`, and return its row."""
     trace: LoopTrace | None = None
     try:
         if mode == "single":
@@ -108,6 +110,29 @@ def _run_mode(
     )
 
 
+def _run_one(
+    mode: str,
+    folder: Path,
+    inner: LLMClient,
+    jd_text: str,
+    bank: Bank,
+    base: Archetype,
+    model: str,
+    lang: str,
+    fit: FitRange,
+) -> Row:
+    """Create the run's folder and run it; an unexpected error becomes a `failed` row."""
+    client = cli._UsageClient(inner)  # one wrapper per run: its own usage totals and transcript
+    try:
+        folder.mkdir(parents=True)
+        client.transcript = Transcript(folder / "transcript.jsonl")
+        (folder / "job_description.md").write_text(jd_text, encoding="utf-8")
+        return _run_mode(mode, folder, client, jd_text, bank, base, model, lang, fit)
+    except Exception as exc:  # keep the rows already paid for: report this run and go on
+        print(f"{folder.name}: run failed ({type(exc).__name__})", file=sys.stderr)
+        return Row(folder.name, mode, None, None, None, None, FAILED, client.calls, client.cost_usd)
+
+
 def compare(
     data_dir: Path,
     archetype_id: str,
@@ -115,40 +140,45 @@ def compare(
     model: str,
     lang: str = "en",
     fit: FitRange | None = None,
+    tag: str | None = None,
+    emit: Callable[[Row], None] | None = None,
 ) -> list[Row]:
     """Run both modes on each job description; return the rows in run order.
+
+    `emit` is called with each row as soon as its run finishes. `tag` names the folders; it is
+    read from the clock (HHMM) once per call when not given.
 
     Raises:
         BankLoadError: if the bank under `data_dir` does not load.
         KeyError: if `archetype_id` is not an archetype of the bank.
-        FileExistsError: if one of the application folders already exists (checked before any
-            model call, so nothing is written or spent).
+        FileExistsError: if one of the application folders already exists. Checked before any
+            folder is created or model call is made.
+        Exception: whatever `cli._make_client` raises (for example a missing API key), before any
+            folder is created.
     """
     fit = fit or FitRange()
+    tag = tag or datetime.now().strftime("%H%M")
+    emit = emit or (lambda row: None)
     bank, archetypes = load_bank(data_dir)
     base = archetypes[archetype_id]
 
-    jobs = [(path, path.stem, path.read_text(encoding="utf-8")) for path in jd_paths]
-    folders = [_folder(data_dir, mode, stem) for _, stem, _ in jobs for mode in MODES]
+    jobs = [(path.read_text(encoding="utf-8"), path.stem) for path in jd_paths]
+    runs = [
+        (mode, _folder(data_dir, mode, stem, tag), jd_text)
+        for jd_text, stem in jobs
+        for mode in MODES
+    ]
+    folders = [folder for _, folder, _ in runs]
     taken = [folder for folder in folders if folder.exists()]
     if taken or len(set(folders)) != len(folders):
         raise FileExistsError(taken[0] if taken else "two job descriptions share a file name")
 
+    inner = cli._make_client()
     rows = []
-    for _, stem, jd_text in jobs:
-        for mode in MODES:
-            rows.append(
-                _run_mode(
-                    mode,
-                    _folder(data_dir, mode, stem),
-                    jd_text,
-                    bank,
-                    base,
-                    model,
-                    lang,
-                    fit,
-                )
-            )
+    for mode, folder, jd_text in runs:
+        row = _run_one(mode, folder, inner, jd_text, bank, base, model, lang, fit)
+        emit(row)
+        rows.append(row)
     return rows
 
 
@@ -159,25 +189,21 @@ def _format_row(row: Row) -> str:
         return "-" if value is None else format(value, fmt)
 
     return (
-        f"{row.folder:<52} {row.mode:<7} {cell(row.pages, 'd'):>5} "
+        f"{row.folder:<60} {row.mode:<7} {cell(row.pages, 'd'):>5} "
         f"{cell(row.body_size, '.1f'):>6} {cell(row.blank_main, '.3f'):>10} "
         f"{cell(row.blank_side, '.3f'):>10} {row.status:<13} {row.turns:>5} "
         f"${row.cost:.4f}"
     )
 
 
-def _print_table(rows: list[Row]) -> None:
-    """Print the header and one line per row."""
-    print(
-        f"{'folder':<52} {'mode':<7} {'pages':>5} {'body':>6} {'blank_main':>10} "
-        f"{'blank_side':>10} {'status':<13} {'turns':>5} cost"
-    )
-    for row in rows:
-        print(_format_row(row))
+HEADER = (
+    f"{'folder':<60} {'mode':<7} {'pages':>5} {'body':>6} {'blank_main':>10} "
+    f"{'blank_side':>10} {'status':<13} {'turns':>5} cost"
+)
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse the arguments, run the comparison and print the table; return the exit code."""
+    """Parse the arguments, run the comparison and print the rows; return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--archetype", required=True, help="Base archetype id.")
     parser.add_argument(
@@ -185,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--lang", default="en", choices=("en", "fr"), help="Resume language.")
     parser.add_argument("--model", default=cli.DEFAULT_MODEL, help="Model id.")
+    parser.add_argument("--tag", help="Folder tag (default: the time, HHMM).")
     args = parser.parse_args(argv)
 
     raw = os.environ.get("AUTORESUME_DATA_DIR")
@@ -197,8 +224,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Job description not found: {missing[0]}", file=sys.stderr)
         return 1
 
+    printed_header = False
+
+    def emit(row: Row) -> None:
+        nonlocal printed_header
+        if not printed_header:
+            print(HEADER, flush=True)
+            printed_header = True
+        print(_format_row(row), flush=True)
+
     try:
-        rows = compare(data_dir, args.archetype, args.jd, args.model, args.lang)
+        compare(
+            data_dir,
+            args.archetype,
+            args.jd,
+            args.model,
+            args.lang,
+            tag=args.tag,
+            emit=emit,
+        )
     except BankLoadError as exc:
         print(f"Invalid bank: {exc}", file=sys.stderr)
         return 1
@@ -208,7 +252,6 @@ def main(argv: list[str] | None = None) -> int:
     except FileExistsError as exc:
         print(f"Application folder already exists: {exc}", file=sys.stderr)
         return 1
-    _print_table(rows)
     return 0
 
 

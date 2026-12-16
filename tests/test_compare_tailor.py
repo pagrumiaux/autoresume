@@ -4,6 +4,7 @@
 """
 
 import importlib.util
+import re
 from datetime import date
 from pathlib import Path
 
@@ -25,6 +26,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 BANK_DIR = FIXTURES / "bank"
 RESPONSE = FIXTURES / "jds" / "backend-python.response.json"
 JD_TEXT = "Quokka-secret-phrase: we need a Python backend developer."
+TAG = "1200"
 
 
 @pytest.fixture(scope="module")
@@ -57,7 +59,7 @@ def env(tmp_path, monkeypatch, compare_tailor, known_decision):
     for item in BANK_DIR.iterdir():
         (data / item.name).symlink_to(item)
     monkeypatch.setenv("AUTORESUME_DATA_DIR", str(data))
-    monkeypatch.setattr(cli, "_make_client", lambda: _CostClient(["{}"]))
+    monkeypatch.setattr(cli, "_make_client", lambda: _CostClient(["{}"] * 10))
     calls = []
 
     def fake_tailor(jd_text, bank, archetype, client, model):
@@ -77,13 +79,17 @@ def env(tmp_path, monkeypatch, compare_tailor, known_decision):
     return data, jd, calls
 
 
-def _folder(data, mode, stem="backend-python"):
-    return data / "applications" / f"{date.today().isoformat()}_compare-{mode}-{stem}"
+def _folder(data, mode, stem="backend-python", tag=TAG):
+    return data / "applications" / f"{date.today().isoformat()}_compare-{mode}-{stem}-{tag}"
+
+
+def _main(compare_tailor, jd, *extra):
+    return compare_tailor.main(["--archetype", "developer", "--jd", str(jd), "--tag", TAG, *extra])
 
 
 def test_writes_two_folders_and_prints_one_row_per_run(env, compare_tailor, capsys):
     data, jd, calls = env
-    code = compare_tailor.main(["--archetype", "developer", "--jd", str(jd)])
+    code = _main(compare_tailor, jd)
     assert code == 0
     assert calls == ["single", "loop"]
     for mode in ("single", "loop"):
@@ -100,13 +106,13 @@ def test_writes_two_folders_and_prints_one_row_per_run(env, compare_tailor, caps
 
 def test_table_holds_numbers_and_folder_names_only(env, compare_tailor, capsys):
     _, jd, _ = env
-    compare_tailor.main(["--archetype", "developer", "--jd", str(jd)])
+    _main(compare_tailor, jd)
     assert "Quokka" not in capsys.readouterr().out
 
 
 def test_single_row_status_matches_fit_range_on_the_report(env, compare_tailor, known_decision):
     data, jd, _ = env
-    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL)
+    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG)
     bank, archetypes = load_bank(BANK_DIR)
     report = render_decision_report(
         bank, archetypes["developer"], known_decision, "en", data / "expected.pdf"
@@ -117,6 +123,19 @@ def test_single_row_status_matches_fit_range_on_the_report(env, compare_tailor, 
     assert single.body_size == report.body_size
 
 
+def test_stricter_fit_range_gives_cramped_from_check(env, compare_tailor, known_decision):
+    data, jd, _ = env
+    strict = FitRange(min_body_size=1000.0)  # every page is below this: cramped
+    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, fit=strict, tag=TAG)
+    bank, archetypes = load_bank(BANK_DIR)
+    report = render_decision_report(
+        bank, archetypes["developer"], known_decision, "en", data / "expected.pdf"
+    )
+    single = next(row for row in rows if row.mode == "single")
+    assert single.status == "cramped"
+    assert single.status == strict.check(report).status
+
+
 def test_loop_limit_gives_a_no_decision_row_and_keeps_the_trace(env, compare_tailor, monkeypatch):
     data, jd, _ = env
 
@@ -124,7 +143,7 @@ def test_loop_limit_gives_a_no_decision_row_and_keeps_the_trace(env, compare_tai
         raise LoopLimitError("limit reached", LoopTrace(turns=12, total_cost=0.5))
 
     monkeypatch.setattr(compare_tailor, "tailor_loop", stopped)
-    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL)
+    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG)
     loop = next(row for row in rows if row.mode == "loop")
     assert loop.status == compare_tailor.NO_DECISION
     assert loop.turns == 12
@@ -138,16 +157,80 @@ def test_tailoring_error_gives_a_no_decision_row(env, compare_tailor, monkeypatc
         raise TailoringError("invalid")
 
     monkeypatch.setattr(compare_tailor, "tailor", broken)
-    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL)
+    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG)
     single = next(row for row in rows if row.mode == "single")
     assert single.status == compare_tailor.NO_DECISION
     assert single.pages is None
 
 
+def test_unexpected_error_is_a_failed_row_and_the_other_run_goes_on(
+    env, compare_tailor, monkeypatch, capsys
+):
+    data, jd, calls = env
+
+    def network_down(*args, **kwargs):
+        raise ConnectionError("no route")
+
+    monkeypatch.setattr(compare_tailor, "tailor", network_down)
+    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG)
+    single = next(row for row in rows if row.mode == "single")
+    loop = next(row for row in rows if row.mode == "loop")
+    assert single.status == compare_tailor.FAILED
+    assert loop.status in ("ok", "cramped", "too_empty")
+    assert calls == ["loop"]
+    assert "ConnectionError" in capsys.readouterr().err
+
+
+def test_each_row_is_emitted_before_the_next_run_starts(
+    env, compare_tailor, monkeypatch, known_decision
+):
+    data, jd, _ = env
+    emitted = []
+    seen_at_loop_start = []
+
+    def fake_loop(jd_text, bank, archetype, client, model, limits, lang="en"):
+        seen_at_loop_start.append(len(emitted))
+        return TailorResult(known_decision, LoopTrace(turns=1, total_cost=0.0))
+
+    monkeypatch.setattr(compare_tailor, "tailor_loop", fake_loop)
+    compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG, emit=emitted.append)
+    assert seen_at_loop_start == [1]  # the single row was emitted before the loop ran
+    assert [row.mode for row in emitted] == ["single", "loop"]
+
+
+def test_missing_key_stops_before_any_folder_is_created(env, compare_tailor, monkeypatch):
+    data, jd, calls = env
+
+    def no_key():
+        raise RuntimeError("no API key")
+
+    monkeypatch.setattr(cli, "_make_client", no_key)
+    with pytest.raises(RuntimeError, match="no API key"):
+        compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG)
+    assert not (data / "applications").exists()
+    assert calls == []
+
+
+def test_repeat_run_with_another_tag_does_not_collide(env, compare_tailor):
+    data, jd, _ = env
+    assert _main(compare_tailor, jd) == 0
+    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag="1300")
+    assert len(rows) == 2
+    assert all(row.folder.endswith("-1300") for row in rows)
+    assert len(list((data / "applications").iterdir())) == 4
+
+
+def test_default_tag_is_the_time_and_shared_by_every_run(env, compare_tailor):
+    data, jd, _ = env
+    rows = compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL)
+    tags = {re.search(r"-(\d{4})$", row.folder).group(1) for row in rows}
+    assert len(tags) == 1
+
+
 def test_existing_folder_stops_before_any_call(env, compare_tailor, capsys):
     data, jd, calls = env
     _folder(data, "loop").mkdir(parents=True)
-    code = compare_tailor.main(["--archetype", "developer", "--jd", str(jd)])
+    code = _main(compare_tailor, jd)
     assert code == 1
     assert calls == []
     assert "already exists" in capsys.readouterr().err
@@ -155,7 +238,7 @@ def test_existing_folder_stops_before_any_call(env, compare_tailor, capsys):
 
 def test_unknown_archetype_exits_with_one(env, compare_tailor, capsys):
     _, jd, calls = env
-    code = compare_tailor.main(["--archetype", "nobody", "--jd", str(jd)])
+    code = compare_tailor.main(["--archetype", "nobody", "--jd", str(jd), "--tag", TAG])
     assert code == 1
     assert calls == []
     assert "Unknown archetype" in capsys.readouterr().err
@@ -164,5 +247,5 @@ def test_unknown_archetype_exits_with_one(env, compare_tailor, capsys):
 def test_missing_data_dir_exits_with_one(env, compare_tailor, monkeypatch, capsys):
     _, jd, _ = env
     monkeypatch.delenv("AUTORESUME_DATA_DIR")
-    assert compare_tailor.main(["--archetype", "developer", "--jd", str(jd)]) == 1
+    assert _main(compare_tailor, jd) == 1
     assert "AUTORESUME_DATA_DIR is not set" in capsys.readouterr().err
