@@ -12,7 +12,7 @@ import pytest
 
 from autoresume import cli
 from autoresume.agents.decision import TailoringDecision
-from autoresume.agents.loop import LoopLimitError, LoopTrace, TailorResult
+from autoresume.agents.loop import LoopLimitError, LoopLimits, LoopTrace, TailorResult
 from autoresume.agents.tailor import TailoringError
 from autoresume.bank import load_bank
 from autoresume.llm import FakeLLMClient
@@ -99,9 +99,9 @@ def test_writes_two_folders_and_prints_one_row_per_run(env, compare_tailor, caps
         assert (folder / "resume.pdf").exists()
     assert (_folder(data, "loop") / "trace.json").exists()
     out_lines = capsys.readouterr().out.splitlines()
-    assert len(out_lines) == 3  # header and two rows
-    assert out_lines[1].split()[1] == "single"
-    assert out_lines[2].split()[1] == "loop"
+    assert len(out_lines) == 4  # the loop limits, the header and two rows
+    assert out_lines[2].split()[1] == "single"
+    assert out_lines[3].split()[1] == "loop"
 
 
 def test_table_holds_numbers_and_folder_names_only(env, compare_tailor, capsys):
@@ -249,3 +249,47 @@ def test_missing_data_dir_exits_with_one(env, compare_tailor, monkeypatch, capsy
     monkeypatch.delenv("AUTORESUME_DATA_DIR")
     assert _main(compare_tailor, jd) == 1
     assert "AUTORESUME_DATA_DIR is not set" in capsys.readouterr().err
+
+
+def _capture_limits(monkeypatch, compare_tailor, known_decision):
+    seen = []
+
+    def fake_loop(jd_text, bank, archetype, client, model, limits, lang="en"):
+        seen.append(limits)
+        return TailorResult(known_decision, LoopTrace(turns=1, total_cost=0.0))
+
+    monkeypatch.setattr(compare_tailor, "tailor_loop", fake_loop)
+    return seen
+
+
+def test_limits_given_to_compare_reach_the_loop(env, compare_tailor, monkeypatch, known_decision):
+    data, jd, _ = env
+    seen = _capture_limits(monkeypatch, compare_tailor, known_decision)
+    compare_tailor.compare(
+        data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG, max_turns=7, max_cost=0.2
+    )
+    assert [(limits.max_turns, limits.max_cost) for limits in seen] == [(7, 0.2)]
+
+
+def test_unset_limits_keep_the_loop_defaults(env, compare_tailor, monkeypatch, known_decision):
+    data, jd, _ = env
+    seen = _capture_limits(monkeypatch, compare_tailor, known_decision)
+    compare_tailor.compare(data, "developer", [jd], cli.DEFAULT_MODEL, tag=TAG)
+    default = LoopLimits()
+    assert [(limits.max_turns, limits.max_cost) for limits in seen] == [
+        (default.max_turns, default.max_cost)
+    ]
+
+
+def test_main_passes_the_options_and_prints_the_limits_once(
+    env, compare_tailor, monkeypatch, known_decision, capsys
+):
+    _, jd, _ = env
+    seen = _capture_limits(monkeypatch, compare_tailor, known_decision)
+    code = _main(compare_tailor, jd, "--max-turns", "4", "--max-cost", "0.1")
+    assert code == 0
+    assert [(limits.max_turns, limits.max_cost) for limits in seen] == [(4, 0.1)]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "Loop limits: max_turns=4, max_cost=$0.10"
+    assert sum(line.startswith("Loop limits:") for line in lines) == 1
+    assert lines[1].startswith("folder")  # the limits come before the table
