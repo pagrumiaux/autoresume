@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 2: tool-calling loop and fit checks
+
+- `autoresume tailor --loop` lets the model read the bank with tools and submit a selection that must fit one page. It is opt-in; the single call stays the default. Limits: `--max-turns`, `--max-cost`, `--min-size` and `--max-refusals`. Each run keeps a `trace.json` in its folder.
+- `autoresume tailor --transcript` writes `transcript.jsonl` in the application folder: every model call with its messages, reply and tool calls.
+- The page check reports the blank space left in each column and a fit verdict (minimum body size, maximum blank space), which the loop uses to accept a submission.
+- `scripts/calibrate_fit.py` renders each archetype at several densities for hand labelling; the fit limits are read from those labels.
+- `scripts/compare_tailor.py` runs the single call and the loop on the same job descriptions and prints their fit, turns and cost side by side.
+- The call log `logs/llm.jsonl` records cached prompt tokens and cache writes when the provider reports them.
 ## Phase 1: tailoring and bank interview
 
 - `autoresume tailor --jd <file> --archetype <id> --name <slug>` picks and orders bank content for a job description and saves an application folder (job description, `decision.json`, one-page `resume.pdf`) under `applications/` in the data directory. Prints tokens and cost.
