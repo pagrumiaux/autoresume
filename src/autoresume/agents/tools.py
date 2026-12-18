@@ -175,9 +175,9 @@ def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     bullet ids added to and removed from the base, the drift (the larger of the two counts),
     `MAX_BULLET_SWAPS`, the net growth (added minus removed), `BULLET_GROWTH_LIMIT`, and whether
     either the drift or the growth is above its limit. A decision over a limit is reported with
-    its numbers, not
-    rejected: the drift rule of `TailoringDecision` is not applied here. The other checks stay:
-    `extends` must be the base and every id must exist in the bank, or an error is returned.
+    its numbers, not rejected: the drift and growth rules of `TailoringDecision` are not applied
+    here. The other checks stay: `extends` must be the base and every id must exist in the bank,
+    or an error is returned.
     This only reports numbers: `render_draft` is the real validity check of a decision.
     """
     _check_extends(args.decision, context)
