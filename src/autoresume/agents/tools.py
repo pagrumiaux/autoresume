@@ -173,27 +173,29 @@ def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
 
     Returns `{"added", "removed", "drift", "limit", "growth", "growth_limit", "over_limit"}`: the
     bullet ids added to and removed from the base, the drift (the larger of the two counts),
-    `MAX_BULLET_SWAPS`, the net growth (added minus removed), `BULLET_GROWTH_LIMIT`, and whether
-    either the drift or the growth is above its limit. A decision over a limit is reported with
-    its numbers, not rejected: the drift and growth rules of `TailoringDecision` are not applied
-    here. The other checks stay: `extends` must be the base and every id must exist in the bank,
-    or an error is returned.
-    This only reports numbers: `render_draft` is the real validity check of a decision.
+    `MAX_BULLET_SWAPS`, the net growth (resolved count minus base count), `BULLET_GROWTH_LIMIT`,
+    and whether either the drift or the growth is above its limit. A decision over a limit is
+    reported with its numbers, not rejected: the drift and growth rules of `TailoringDecision`
+    are not applied here. The other checks stay: `extends` must be the base and every id must
+    exist in the bank, or an error is returned. This only reports numbers: `render_draft` is the
+    real validity check of a decision.
     """
     _check_extends(args.decision, context)
     variant = Archetype.model_validate(args.decision)
     context.bank.check_archetype(variant)
     resolved = merge_archetype(variant, context.base)
-    base_ids = referenced_ids(context.base.bullets)
-    new_ids = referenced_ids(resolved.bullets)
-    # Keep in sync with TailoringDecision._check_drift: it counts distinct ids (sets), so
+    base_list = referenced_ids(context.base.bullets)
+    new_list = referenced_ids(resolved.bullets)
+    # Growth is counted on the lists, duplicates included, as TailoringDecision._check_drift
+    # does: a repeated id in a plain list still raises the resolved count.
+    growth = len(new_list) - len(base_list)
+    # Keep in sync with TailoringDecision._check_drift: drift counts distinct ids (sets), so
     # duplicates in a list must not raise the drift here either.
-    base_ids = list(dict.fromkeys(base_ids))
-    new_ids = list(dict.fromkeys(new_ids))
+    base_ids = list(dict.fromkeys(base_list))
+    new_ids = list(dict.fromkeys(new_list))
     added = [i for i in new_ids if i not in base_ids]
     removed = [i for i in base_ids if i not in new_ids]
     drift = max(len(added), len(removed))
-    growth = len(added) - len(removed)
     return {
         "added": added,
         "removed": removed,

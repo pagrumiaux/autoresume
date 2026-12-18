@@ -471,3 +471,32 @@ def test_check_drift_and_the_decision_validator_reject_the_same_growth():
             decision,
             context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
         )
+
+
+def test_check_drift_growth_nets_removals_against_additions():
+    ids = ["g1", "g2", "g3"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": ["acme-script"]}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert (result["growth"], result["over_limit"]) == (2, False)
+
+
+def test_check_drift_growth_reaches_the_limit_through_removals_too():
+    ids = ["g1", "g2", "g3", "g4"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": ["acme-script"]}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert (result["growth"], result["over_limit"]) == (3, True)
+
+
+def test_check_drift_counts_a_repeated_id_in_a_plain_list_like_the_validator():
+    context = _context_with_new_bullets(["g1", "g2"])
+    decision = {**SHORT, "bullets": ["acme-script", "acme-team", "g1", "g1", "g2"]}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert "error" not in result
+    assert (result["drift"], result["growth"], result["over_limit"]) == (2, 3, True)
+    with pytest.raises(ValueError, match="exceeding base"):
+        TailoringDecision.model_validate(
+            decision,
+            context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
+        )
