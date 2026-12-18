@@ -637,7 +637,7 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.Z — Cleanup
 - goal: Remove duplication and simplify the phase's agent-written code, with no change in behaviour.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17, P2.S18, P2.S19, P2.S20, P2.S21, P2.S22, P2.S23]
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17, P2.S18, P2.S19]
 - touches: [src/autoresume/llm/, src/autoresume/render/, src/autoresume/cli.py, src/autoresume/agents/tools.py, scripts/calibrate_fit.py, tests/]
 - acceptance:
   - no duplicated helpers across the phase; all remaining tests pass with their assertions unchanged
