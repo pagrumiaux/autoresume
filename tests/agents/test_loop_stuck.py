@@ -29,6 +29,7 @@ EMPTY_20 = {"pages": 1, "body_size": 10.0, "blank_main": 0.20, "blank_side": 0.0
 EMPTY_10 = {"pages": 1, "body_size": 10.0, "blank_main": 0.10, "blank_side": 0.02}
 EMPTY_15 = {"pages": 1, "body_size": 10.0, "blank_main": 0.15, "blank_side": 0.10}
 OK = {"pages": 1, "body_size": 10.0, "blank_main": 0.01, "blank_side": 0.02}
+CRAMPED_0 = {"pages": 1, "body_size": 8.0, "blank_main": 0.0, "blank_side": 0.0}
 TWO_PAGES = {"pages": 2, "body_size": 10.0, "blank_main": 0.0, "blank_side": 0.0}
 
 
@@ -84,6 +85,15 @@ def test_cost_limit_returns_the_best_draft_and_its_flag(bank_and_base, renders):
     assert result.decision.id == "d2"
     assert result.trace.fit_flag is None
     assert result.trace.stop_reason == "cost_limit"
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_in_range_draft_wins_over_a_cramped_one_with_less_blank(bank_and_base, renders):
+    """An in-range draft is returned even when a cramped draft has less blank."""
+    renders += [CRAMPED_0, OK]
+    result = run(bank_and_base, ["d1", "d2"], LoopLimits(max_turns=2))
+    assert result.decision.id == "d2"
+    assert result.trace.fit_flag is None
 
 
 @pytest.mark.xfail(strict=True)
