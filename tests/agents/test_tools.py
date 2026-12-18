@@ -18,8 +18,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from autoresume.agents.decision import MAX_BULLET_SWAPS
-from autoresume.agents.tools import TOOL_DESCRIPTIONS, ToolContext, run_tool, tool_specs
+from autoresume.agents.decision import MAX_BULLET_SWAPS, TailoringDecision
+from autoresume.agents.tools import (
+    BULLET_GROWTH_LIMIT,
+    TOOL_DESCRIPTIONS,
+    ToolContext,
+    run_tool,
+    tool_specs,
+)
 from autoresume.bank import Bank, load_bank
 from autoresume.render.fit import FitRange
 
@@ -419,3 +425,49 @@ def test_a_refused_two_page_decision_does_not_use_up_the_refusal_budget():
     result = _submit(context, _overflow())
     assert result["verdict"] == "overflow"
     assert context.refusals == 0
+
+
+def _context_with_new_bullets(ids: list[str]) -> ToolContext:
+    """The developer context, with one bank bullet per id so a decision can add them."""
+    context = _context()
+    data = context.bank.model_dump(mode="json")
+    data["projects"][0]["bullets"] += [
+        {"id": i, "tags": [], "text": {"fr": "x", "en": "x"}} for i in ids
+    ]
+    return ToolContext(bank=Bank.model_validate(data), base=context.base, fit_range=FitRange())
+
+
+def test_check_drift_reports_net_growth_and_its_limit_over_the_growth_limit():
+    ids = ["g1", "g2", "g3"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": []}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert "error" not in result
+    assert (result["drift"], result["growth"], result["growth_limit"]) == (
+        3,
+        3,
+        BULLET_GROWTH_LIMIT,
+    )
+    assert result["drift"] <= MAX_BULLET_SWAPS
+    assert result["over_limit"] is True
+
+
+@pytest.mark.parametrize("ids", [["g1"], ["g1", "g2"]])
+def test_check_drift_at_or_under_the_growth_limit_is_not_over_limit(ids):
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": []}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert result["growth"] == len(ids)
+    assert result["over_limit"] is False
+
+
+def test_check_drift_and_the_decision_validator_reject_the_same_growth():
+    ids = ["g1", "g2", "g3"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": []}}
+    assert _call("check_drift", {"decision": decision}, context)["over_limit"] is True
+    with pytest.raises(ValueError, match="exceeding base"):
+        TailoringDecision.model_validate(
+            decision,
+            context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
+        )
