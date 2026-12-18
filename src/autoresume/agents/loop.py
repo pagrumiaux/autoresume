@@ -1,8 +1,9 @@
 """The tailoring loop: a hand-written tool loop from a job description to a decision.
 
 `tailor_loop` calls the model with the tools until a `submit_decision` call is accepted, or
-the turn or cost limit is reached. The module also holds the loop's limits, trace and result
-types, and the prompts.
+the turn or cost limit is reached; at a limit it returns the best one-page draft rendered so far,
+flagged and with the stop reason in the trace. The module also holds the loop's limits, trace
+and result types, and the prompts.
 """
 
 import json
@@ -35,7 +36,9 @@ class LoopTrace:
     """What happened during a run, kept for the archive and the comparison with the single call.
 
     The `final_*` fields and `fit_flag` describe the accepted submission and stay None while no
-    submission is accepted (so they are None on the trace of a `LoopLimitError`).
+    submission is accepted or a fallback draft is returned (so they are None on the trace of a
+    `LoopLimitError`). `stop_reason` is "submitted", "turn_limit" or "cost_limit" (the turn limit
+    wins when both are reached on the same turn); it is None while the run goes on.
     """
 
     turns: int = 0  # model calls made
@@ -46,18 +49,19 @@ class LoopTrace:
     blank_main: float | None = None
     blank_side: float | None = None
     fit_flag: str | None = None  # None (inside the fit range), "cramped" or "too_empty"
+    stop_reason: str | None = None  # "submitted", "turn_limit" or "cost_limit"
 
 
 @dataclass(frozen=True)
 class TailorResult:
-    """The accepted decision and the trace of the run that produced it."""
+    """The returned decision (submitted, or the best draft at a limit) and the run's trace."""
 
     decision: TailoringDecision
     trace: LoopTrace
 
 
 class LoopLimitError(RuntimeError):
-    """The turn or cost limit was reached before a submission was accepted."""
+    """A limit was reached with no submission accepted and no one-page draft rendered."""
 
     def __init__(self, message: str, trace: LoopTrace) -> None:
         super().__init__(message)
@@ -100,10 +104,15 @@ def tailor_loop(
       render. They fill `final_pages`, `body_size`, `blank_main`, `blank_side`; `fit_flag` is the
       accepted result's `flag`. A refused submission goes back to the model
       like any other tool result and the loop goes on.
-    - Raise `LoopLimitError` carrying the trace when `limits.max_turns` calls have been made, or
-      `trace.total_cost >= limits.max_cost`, without an accepted submission. Never make a call
-      beyond `max_turns`. The tool calls of the turn that hits the turn limit are still run and
-      recorded in the trace before the error is raised.
+    - Set `trace.stop_reason` to "submitted" on an accepted submission.
+    - When `limits.max_turns` calls have been made, or `trace.total_cost >= limits.max_cost`,
+      without an accepted submission, stop with reason "turn_limit" (checked first) or
+      "cost_limit" and return the best draft: among the one-page `render_draft` results, an
+      in-range one beats an out-of-range one, then the least `blank_main + blank_side` wins,
+      the earliest on a tie. Its decision, numbers and flag fill the result as for an accepted
+      submission, with no second render. With no one-page render, raise `LoopLimitError`
+      carrying the trace. Never make a call beyond `max_turns`. The tool calls of the
+      turn that hits a limit are still run and recorded (and can hold the best draft).
     - When the model answers with text and no tool call, the reply is appended to the history,
       followed by a user message nudging it to keep using the tools and to finish with
       `submit_decision`. The turn counts toward `limits.max_turns`.
@@ -118,6 +127,8 @@ def tailor_loop(
     ]
 
     loop_trace = LoopTrace()
+    # The best one-page render so far: (rank, decision, render result); a lower rank is better.
+    best: tuple[tuple[bool, float], TailoringDecision, dict] | None = None
 
     while loop_trace.turns < limits.max_turns and loop_trace.total_cost < limits.max_cost:
         response = client.complete(
@@ -147,16 +158,18 @@ def tailor_loop(
 
             loop_trace.tool_calls.append(tool_call.name)
 
-            if tool_call.name == "submit_decision" and tool_result.get("status") == "accepted":
-                decision = TailoringDecision.model_validate(
-                    tool_call.arguments["decision"],
-                    context={"bank": bank, "archetypes": {archetype.id: archetype}},
+            if tool_call.name == "render_draft" and tool_result.get("pages") == 1:
+                rank = (
+                    tool_result["status"] != "ok",
+                    tool_result["blank_main"] + tool_result["blank_side"],
                 )
-                loop_trace.final_pages = tool_result["pages"]
-                loop_trace.body_size = tool_result["body_size"]
-                loop_trace.blank_main = tool_result["blank_main"]
-                loop_trace.blank_side = tool_result["blank_side"]
-                loop_trace.fit_flag = tool_result["flag"]
+                if best is None or rank < best[0]:  # strict: the earliest wins a tie
+                    best = (rank, _validated(tool_call, bank, archetype), tool_result)
+
+            if tool_call.name == "submit_decision" and tool_result.get("status") == "accepted":
+                decision = _validated(tool_call, bank, archetype)
+                _fill_trace(loop_trace, tool_result, tool_result["flag"])
+                loop_trace.stop_reason = "submitted"
 
                 return TailorResult(decision, loop_trace)
 
@@ -174,11 +187,36 @@ def tailor_loop(
             messages.append(assistant_message)
             messages.extend(tool_messages)
 
+    loop_trace.stop_reason = "turn_limit" if loop_trace.turns >= limits.max_turns else "cost_limit"
+    if best is not None:
+        _, decision, render = best
+        status = render["status"]
+        _fill_trace(loop_trace, render, None if status == "ok" else status)
+        return TailorResult(decision, loop_trace)
+
     raise LoopLimitError(
-        f"limit reached: {loop_trace.turns}/{limits.max_turns} turns, "
+        f"limit reached ({loop_trace.stop_reason}) with no one-page draft: "
+        f"{loop_trace.turns}/{limits.max_turns} turns, "
         f"${loop_trace.total_cost:.2f}/${limits.max_cost:.2f}",
         loop_trace,
     )
+
+
+def _validated(tool_call: ToolCall, bank: Bank, archetype: Archetype) -> TailoringDecision:
+    """The decision argument of a tool call, validated against the bank and base archetype."""
+    return TailoringDecision.model_validate(
+        tool_call.arguments["decision"],
+        context={"bank": bank, "archetypes": {archetype.id: archetype}},
+    )
+
+
+def _fill_trace(loop_trace: LoopTrace, numbers: dict, flag: str | None) -> None:
+    """Copy the page numbers of a render or accepted submission and the fit flag to the trace."""
+    loop_trace.final_pages = numbers["pages"]
+    loop_trace.body_size = numbers["body_size"]
+    loop_trace.blank_main = numbers["blank_main"]
+    loop_trace.blank_side = numbers["blank_side"]
+    loop_trace.fit_flag = flag
 
 
 def _assistant_call(tool_call: ToolCall) -> dict:
@@ -226,9 +264,11 @@ _SYSTEM_PROMPT = dedent(
         - ok: go to step 4;
         - cramped or overflow: remove content (a bullet, a project or skills);
         - too_empty: add content to the column the hint names.
-        Change the decision and render again until it fits.
+        Change the decision and render again, a few times, until it fits.
     4. Call submit_decision with the decision that fits. If it is refused, follow its hint and go
         back to step 3. Refusals are limited, so only submit a decision whose last render fitted.
+        If the fit cannot be reached within the bullet limits, submit your best draft (one page,
+        least blank): it is flagged, not rejected.
     5. If a tool returns an error, fix the call and retry.
     The run ends when submit_decision accepts your decision; you do not need to write a final
     answer.

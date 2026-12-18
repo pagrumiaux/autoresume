@@ -50,20 +50,25 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "body_size (points), blank_main and blank_side (blank fraction of each column, 0 to 1), "
         "status ('ok', 'cramped', 'too_empty', or 'overflow' for 2+ pages), column (the column "
         "the status names, or null) and a hint on what to change. Free and unlimited: render "
-        "after each change until the status is 'ok'."
+        "after each change, a few times, until the status is 'ok'."
     ),
     "check_drift": (
         "Compare a decision's bullets with the base archetype's. Returns added and removed "
-        "(lists of bullet ids), drift (the larger of the two counts), limit (the most allowed) "
-        "and over_limit. Also returns an error for an unknown id or a wrong `extends`, so it is "
-        "a cheap first check of a draft."
+        "(lists of bullet ids), drift (the larger of the two counts), limit (the most allowed: "
+        f"at most {MAX_BULLET_SWAPS} bullets added and at most {MAX_BULLET_SWAPS} removed), "
+        "growth (net change in bullet count: bullets added minus bullets removed), growth_limit "
+        f"(growth is at most {BULLET_GROWTH_LIMIT}) and over_limit. Also returns an error for "
+        "an unknown id or a wrong `extends`, so it is a cheap first check of a draft."
     ),
     "submit_decision": (
         "Submit your final decision. It is rendered and judged on the page fit: if accepted, "
         "the run ends. If refused, the result gives the verdict, the column and a hint: follow "
         "the hint, render again until the status is 'ok', then resubmit. Refusals are limited, "
         "so submit only a decision whose last render was 'ok'. A decision on 2+ pages is always "
-        "refused."
+        "refused. If after several renders the status stays 'too_empty' or 'cramped' and you "
+        "cannot change it within the bullet limits, submit your best draft (one page, the least "
+        "blank): outside the fit range it is flagged, not an error, and you cannot reach the fit "
+        "range anyway."
     ),
 }
 
