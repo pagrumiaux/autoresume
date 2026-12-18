@@ -36,6 +36,11 @@ from autoresume.render.tailored import render_decision_report
 
 LANGUAGES = ("fr", "en")
 
+# The decision validator caps the resolved bullet list at len(base) + 2. Net growth (bullets
+# added minus removed) is that same cap written as a difference: growth > 2 is exactly
+# resolved > len(base) + 2. Keep this in step with TailoringDecision._check_drift.
+BULLET_GROWTH_LIMIT = 2
+
 logger = logging.getLogger(__name__)
 
 # What the model reads about each tool.
@@ -166,23 +171,28 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
 def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     """Compare the decision's bullets with the base archetype's.
 
-    Returns `{"added", "removed", "drift", "limit", "over_limit"}`: the bullet ids added to and
-    removed from the base, the drift (the larger of the two counts), `MAX_BULLET_SWAPS` and
-    whether the drift is above it. A decision over the limit is reported with its numbers, not
-    rejected: the drift rule of `TailoringDecision` is not applied here. The other checks stay:
-    `extends` must be the base and every id must exist in the bank, or an error is returned.
-    This only reports numbers: `render_draft` is the real validity check of a decision.
+    Returns `{"added", "removed", "drift", "limit", "growth", "growth_limit", "over_limit"}`: the
+    bullet ids added to and removed from the base, the drift (the larger of the two counts),
+    `MAX_BULLET_SWAPS`, the net growth (resolved count minus base count), `BULLET_GROWTH_LIMIT`,
+    and whether either the drift or the growth is above its limit. A decision over a limit is
+    reported with its numbers, not rejected: the drift and growth rules of `TailoringDecision`
+    are not applied here. The other checks stay: `extends` must be the base and every id must
+    exist in the bank, or an error is returned. This only reports numbers: `render_draft` is the
+    real validity check of a decision.
     """
     _check_extends(args.decision, context)
     variant = Archetype.model_validate(args.decision)
     context.bank.check_archetype(variant)
     resolved = merge_archetype(variant, context.base)
-    base_ids = referenced_ids(context.base.bullets)
-    new_ids = referenced_ids(resolved.bullets)
-    # Keep in sync with TailoringDecision._check_drift: it counts distinct ids (sets), so
+    base_list = referenced_ids(context.base.bullets)
+    new_list = referenced_ids(resolved.bullets)
+    # Growth is counted on the lists, duplicates included, as TailoringDecision._check_drift
+    # does: a repeated id in a plain list still raises the resolved count.
+    growth = len(new_list) - len(base_list)
+    # Keep in sync with TailoringDecision._check_drift: drift counts distinct ids (sets), so
     # duplicates in a list must not raise the drift here either.
-    base_ids = list(dict.fromkeys(base_ids))
-    new_ids = list(dict.fromkeys(new_ids))
+    base_ids = list(dict.fromkeys(base_list))
+    new_ids = list(dict.fromkeys(new_list))
     added = [i for i in new_ids if i not in base_ids]
     removed = [i for i in base_ids if i not in new_ids]
     drift = max(len(added), len(removed))
@@ -191,7 +201,9 @@ def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
         "removed": removed,
         "drift": drift,
         "limit": MAX_BULLET_SWAPS,
-        "over_limit": drift > MAX_BULLET_SWAPS,
+        "growth": growth,
+        "growth_limit": BULLET_GROWTH_LIMIT,
+        "over_limit": drift > MAX_BULLET_SWAPS or growth > BULLET_GROWTH_LIMIT,
     }
 
 
