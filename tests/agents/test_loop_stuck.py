@@ -64,7 +64,6 @@ def run(bank_and_base, names, limits, cost=0.01):
     return tailor_loop("A job.", bank, base, client, "m", limits)
 
 
-@pytest.mark.xfail(strict=True)
 def test_turn_limit_returns_the_draft_with_the_least_blank(bank_and_base, renders):
     """At the turn limit, the one-page draft with the least blank is returned with its flag."""
     renders += [EMPTY_20, EMPTY_10, EMPTY_15, TWO_PAGES]
@@ -76,7 +75,6 @@ def test_turn_limit_returns_the_draft_with_the_least_blank(bank_and_base, render
     assert result.trace.stop_reason == "turn_limit"
 
 
-@pytest.mark.xfail(strict=True)
 def test_cost_limit_returns_the_best_draft_and_its_flag(bank_and_base, renders):
     """At the cost limit, the best draft is returned, with no flag when it is in the range."""
     renders += [EMPTY_20, OK, EMPTY_10]
@@ -87,7 +85,6 @@ def test_cost_limit_returns_the_best_draft_and_its_flag(bank_and_base, renders):
     assert result.trace.stop_reason == "cost_limit"
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_in_range_draft_wins_over_a_cramped_one_with_less_blank(bank_and_base, renders):
     """An in-range draft is returned even when a cramped draft has less blank."""
     renders += [CRAMPED_0, OK]
@@ -96,7 +93,6 @@ def test_an_in_range_draft_wins_over_a_cramped_one_with_less_blank(bank_and_base
     assert result.trace.fit_flag is None
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_accepted_submission_has_the_submitted_stop_reason(bank_and_base, renders):
     """A run ended by an accepted `submit_decision` records the stop reason "submitted"."""
     renders += [OK]
@@ -109,7 +105,6 @@ def test_an_accepted_submission_has_the_submitted_stop_reason(bank_and_base, ren
     assert result.trace.stop_reason == "submitted"
 
 
-@pytest.mark.xfail(strict=True)
 def test_no_one_page_draft_still_raises(bank_and_base, renders):
     """With only 2-page renders there is no draft to return: `LoopLimitError` is raised."""
     renders += [TWO_PAGES, TWO_PAGES]
@@ -119,7 +114,6 @@ def test_no_one_page_draft_still_raises(bank_and_base, renders):
     assert error.value.trace.stop_reason == "turn_limit"
 
 
-@pytest.mark.xfail(strict=True)
 def test_tool_descriptions_name_both_limits_and_allow_giving_up():
     """The descriptions name the swap and growth limits and say to submit the best draft."""
     drift = TOOL_DESCRIPTIONS["check_drift"].lower()
