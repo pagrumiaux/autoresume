@@ -8,7 +8,7 @@ from typing import Self
 from pydantic import ValidationInfo, model_validator
 
 from autoresume.bank.loader import merge_archetype
-from autoresume.bank.schema import Archetype, ListDelta, referenced_ids
+from autoresume.bank.schema import Archetype, Bank, ListDelta, referenced_ids
 
 # Starting value, to tune with evals. Lives here (config), never in the model's JSON.
 MAX_BULLET_SWAPS = 5
@@ -93,6 +93,20 @@ class TailoringDecision(Archetype):
                 f"exceeding base + 2 = {len(base_bullets) + 2}"
             )
 
+    def _check_projects_show_bullets(self, bank: Bank, archetypes: dict[str, Archetype]) -> None:
+        """Every resolved project has at least one of its bullets in the resolved bullet list."""
+        resolved = self.resolved(archetypes)
+        shown = set(referenced_ids(resolved.bullets))
+        projects = {p.id: p for p in bank.projects}
+        for project_id in resolved.projects or []:
+            project = projects[project_id]
+            if not shown & {b.id for b in project.bullets}:
+                raise ValueError(
+                    f"project {project_id!r} has none of its bullets in the resolved bullet "
+                    f"list, so it would show an empty heading: add its bullet ids in "
+                    f"`bullets.add`: {[b.id for b in project.bullets]}"
+                )
+
     @model_validator(mode="after")
     def _check_archetype_variant(self, info: ValidationInfo) -> Self:
         if info.context is None:
@@ -121,6 +135,9 @@ class TailoringDecision(Archetype):
 
         # check drift against the base archetype
         self._check_drift(archetypes)
+
+        # a project must show at least one bullet
+        self._check_projects_show_bullets(bank, archetypes)
 
         # return self to allow chaining validators
         return self
