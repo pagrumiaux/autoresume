@@ -310,7 +310,15 @@ def test_loop_and_single_together_exit_nonzero(loop_env):
     assert calls == [] and loop_calls == []
 
 
-@pytest.mark.parametrize("option", [["--max-turns", "5"], ["--max-cost", "0.2"]])
+@pytest.mark.parametrize(
+    "option",
+    [
+        ["--max-turns", "5"],
+        ["--max-cost", "0.2"],
+        ["--min-size", "9"],
+        ["--max-refusals", "1"],
+    ],
+)
 def test_loop_limit_option_with_single_exits_nonzero_before_any_call(loop_env, option):
     """A loop limit option with `--single` exits non-zero, names the option, and makes no folder."""
     data, jd, calls, loop_calls = loop_env
