@@ -244,7 +244,8 @@ _SYSTEM_PROMPT = dedent(
     - Compared with the base archetype's bullets, add at most {max_swaps} and remove at most
       {max_swaps}. The final list has at most {max_bullets} bullets.
     - Skills: you may reorder `skills_order` and add bank skills.
-    - Projects: you may add relevant bank projects.
+    - Projects: you may add relevant bank projects. A project shows only the bullets listed in
+      `bullets`: to add a project, also add some of its bullet ids to `bullets.add`.
 
     The decision: a JSON object, with these fields:
     - `id`: a short slug naming this variant (for example the job title).
