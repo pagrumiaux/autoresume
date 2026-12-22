@@ -539,3 +539,22 @@ def test_check_drift_counts_a_repeated_id_in_a_plain_list_like_the_validator():
             decision,
             context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
         )
+
+
+def test_a_repeated_render_returns_the_earlier_result_with_a_note():
+    """Same decision, keys in another order: the earlier result comes back with a note."""
+    context = _context()
+    first = _call("render_draft", {"decision": SHORT}, context)
+    reordered = {"extends": "developer", "id": "d"}
+    second = _call("render_draft", {"decision": reordered}, context)
+    assert "note" not in first
+    assert "already rendered" in second["note"]
+    assert {k: v for k, v in second.items() if k != "note"} == first
+
+
+def test_a_decision_differing_by_one_id_is_rendered_normally():
+    context = _context()
+    _call("render_draft", {"decision": SHORT}, context)
+    result = _call("render_draft", {"decision": {"id": "e", "extends": "developer"}}, context)
+    assert "error" not in result
+    assert "note" not in result
