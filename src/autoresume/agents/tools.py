@@ -18,10 +18,11 @@ decision return an `{"error": ...}` dict, and so does any failure inside a tool 
 error, an unknown language): the loop never crashes on a tool call.
 """
 
+import json
 import logging
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +51,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "body_size (points), blank_main and blank_side (blank fraction of each column, 0 to 1), "
         "status ('ok', 'cramped', 'too_empty', or 'overflow' for 2+ pages), column (the column "
         "the status names, or null) and a hint on what to change. Free and unlimited: render "
-        "after each change, a few times, until the status is 'ok'."
+        "after each change, a few times, until the status is 'ok'. An identical decision gets the "
+        "earlier result plus a note, and still costs a turn."
     ),
     "check_drift": (
         "Compare a decision's bullets with the base archetype's. Returns added and removed "
@@ -83,6 +85,8 @@ class ToolContext:
     lang: str = "en"
     refusals: int = 0  # out-of-range one-page submissions refused so far in this loop run
     max_refusals: int = 2  # after this many refusals, the next one-page submission is accepted
+    # The render result of each decision rendered in this run, keyed by `decision_key`.
+    renders: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 class DecisionArgs(BaseModel):
@@ -91,6 +95,11 @@ class DecisionArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: dict[str, Any]
+
+
+def decision_key(decision: dict[str, Any]) -> str:
+    """Canonical text of a decision: its JSON with the keys sorted, so key order does not matter."""
+    return json.dumps(decision, sort_keys=True)
 
 
 def _check_extends(decision: dict[str, Any], context: ToolContext) -> None:
@@ -166,9 +175,21 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
     content height), the `FitRange` verdict ("ok", "cramped", "too_empty") with the column it
     names or None, and a hint. A draft of 2 or more pages is not judged by the fit range:
     status "overflow", no column.
+
+    A decision already rendered in this run is not rendered again: the earlier result comes back
+    with a `note` saying so, since the same decision gives the same numbers.
     """
+    key = decision_key(args.decision)
+    if key in context.renders:
+        return {
+            **context.renders[key],
+            "note": (
+                "This decision was already rendered earlier in this run; the result is the "
+                "earlier one. Change the decision before rendering it again."
+            ),
+        }
     report, status, column = _fit_report(args, context)
-    return {
+    result = {
         "pages": report.pages,
         "body_size": report.body_size,
         "blank_main": report.blank_main,
@@ -177,6 +198,8 @@ def _render_draft(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:
         "column": column,
         "hint": _hint(report.pages, status, column),
     }
+    context.renders[key] = result
+    return result
 
 
 def _check_drift(args: DecisionArgs, context: ToolContext) -> dict[str, Any]:

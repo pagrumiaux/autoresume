@@ -219,3 +219,18 @@ def test_the_system_prompt_states_the_flag_only_once_refusals_are_used_up(bank_a
     system = client.requests[0]["messages"][0]["content"]
     assert "it is flagged, not rejected" not in system
     assert "once the refusals are used up" in system
+
+
+def test_a_repeated_render_still_counts_as_a_turn_and_says_it_was_rendered(bank_and_base, render):
+    """The repeat is answered with the earlier result plus a note, and the loop counts its turn."""
+    result, client = run(
+        bank_and_base,
+        [
+            reply(call("r1", "render_draft", {"decision": DECISION})),
+            reply(call("r2", "render_draft", {"decision": DECISION})),
+            reply(submit()),
+        ],
+    )
+    assert result.trace.turns == 3
+    last_tool = tool_messages(client)[-1]
+    assert "already rendered" in json.loads(last_tool["content"])["note"]

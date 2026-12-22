@@ -539,3 +539,65 @@ def test_check_drift_counts_a_repeated_id_in_a_plain_list_like_the_validator():
             decision,
             context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
         )
+
+
+def test_a_repeated_render_returns_the_earlier_result_with_a_note():
+    """Same decision, keys in another order: the earlier result comes back with a note."""
+    context = _context()
+    first = _call("render_draft", {"decision": SHORT}, context)
+    reordered = {"extends": "developer", "id": "d"}
+    second = _call("render_draft", {"decision": reordered}, context)
+    assert "note" not in first
+    assert "already rendered" in second["note"]
+    assert {k: v for k, v in second.items() if k != "note"} == first
+
+
+def test_a_decision_differing_by_one_id_is_rendered_normally():
+    context = _context()
+    _call("render_draft", {"decision": SHORT}, context)
+    result = _call("render_draft", {"decision": {"id": "e", "extends": "developer"}}, context)
+    assert "error" not in result
+    assert "note" not in result
+
+
+def _count_renders(monkeypatch) -> list[int]:
+    """Replace the Typst render with a counter; returns the list whose length is the call count."""
+    calls: list[int] = []
+
+    def fake(*args, **kwargs):
+        calls.append(1)
+        return SimpleNamespace(pages=1, body_size=10.0, blank_main=0.02, blank_side=0.03)
+
+    monkeypatch.setattr("autoresume.agents.tools.render_decision_report", fake)
+    return calls
+
+
+def test_a_repeat_does_not_render_again_and_a_one_id_difference_does(monkeypatch):
+    calls = _count_renders(monkeypatch)
+    context = _context()
+    _call("render_draft", {"decision": SHORT}, context)
+    _call("render_draft", {"decision": SHORT}, context)
+    assert len(calls) == 1
+    _call("render_draft", {"decision": {"id": "e", "extends": "developer"}}, context)
+    assert len(calls) == 2
+
+
+def test_an_invalid_decision_is_an_error_both_times_with_no_note():
+    context = _context()
+    bad = {**SHORT, "bullets": {"add": ["no-such-bullet"], "remove": []}}
+    first = _call("render_draft", {"decision": bad}, context)
+    second = _call("render_draft", {"decision": bad}, context)
+    for result in (first, second):
+        assert "error" in result
+        assert "note" not in result
+
+
+def test_a_nested_dict_in_another_key_order_is_the_same_decision(monkeypatch):
+    calls = _count_renders(monkeypatch)
+    context = _context()
+    first = {**SHORT, "bullets": {"add": [], "remove": []}}
+    reordered = {"bullets": {"remove": [], "add": []}, "id": "d", "extends": "developer"}
+    _call("render_draft", {"decision": first}, context)
+    second = _call("render_draft", {"decision": reordered}, context)
+    assert len(calls) == 1
+    assert "already rendered" in second["note"]
