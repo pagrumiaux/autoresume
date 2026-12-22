@@ -195,3 +195,27 @@ def test_the_language_reaches_the_render(bank_and_base, monkeypatch):
     client = FakeLLMClient([reply(submit())])
     tailor_loop("A job.", bank, base, client, "m", LoopLimits(), lang="fr")
     assert seen and set(seen) == {"fr"}
+
+
+def test_three_submissions_refuse_twice_then_accept_the_third_with_its_flag(bank_and_base, render):
+    """Two refusals naming the refusals left, then the third submission is accepted flagged."""
+    render["report"] = CRAMPED
+    result, client = run(
+        bank_and_base,
+        [reply(submit("s1")), reply(submit("s2")), reply(submit("s3"))],
+        LoopLimits(max_refusals=2),
+    )
+    assert len(client.requests) == 3
+    first, second = (json.loads(client.requests[i]["messages"][-1]["content"]) for i in (1, 2))
+    assert (first["status"], first["refusals_left"]) == ("refused", 1)
+    assert (second["status"], second["refusals_left"]) == ("refused", 0)
+    assert result.trace.fit_flag == "cramped"
+    assert result.trace.turns == 3
+
+
+def test_the_system_prompt_states_the_flag_only_once_refusals_are_used_up(bank_and_base, render):
+    """The system prompt says an out-of-range draft is flagged only once refusals are used up."""
+    _, client = run(bank_and_base, [reply(submit())])
+    system = client.requests[0]["messages"][0]["content"]
+    assert "it is flagged, not rejected" not in system
+    assert "once the refusals are used up" in system

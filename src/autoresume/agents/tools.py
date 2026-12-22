@@ -67,8 +67,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "so submit only a decision whose last render was 'ok'. A decision on 2+ pages is always "
         "refused. If after several renders the status stays 'too_empty' or 'cramped' and you "
         "cannot change it within the bullet limits, submit your best draft (one page, the least "
-        "blank): outside the fit range it is flagged, not an error, and you cannot reach the fit "
-        "range anyway."
+        "blank). Once the refusals are used up, a one-page draft outside the fit range is "
+        "accepted and flagged, not an error."
     ),
 }
 
@@ -121,13 +121,19 @@ def _hint(pages: int, status: str, column: str | None) -> str:
     """One-line advice for the model, from the page count, the status and the named column.
 
     "overflow" names the page count and asks to remove content; "cramped" asks to remove
-    content and names the column; "too_empty" asks to add content to the named column. Returns
-    "" for "ok".
+    content and names the column; "too_empty" asks to add content to the named column (for the
+    main column it says that skills do not fill it and names bullets and projects instead).
+    Returns "" for "ok".
     """
     if status == "overflow":
         return f"The draft takes {pages} pages: remove content to fit one page."
     if status == "cramped":
         return f"The {column} column is cramped: remove content."
+    if status == "too_empty" and column == "main":
+        return (
+            "The main column has too much blank: adding skills does not fill it (skills go in "
+            "the side column and can shrink the body text); add bullets or projects instead."
+        )
     if status == "too_empty":
         return f"The {column} column has too much blank: add content to the {column} column."
     return ""
@@ -224,7 +230,9 @@ def _submit_decision(args: DecisionArgs, context: ToolContext) -> dict[str, Any]
 
     Returns `{"status": "accepted", "flag": None | "cramped" | "too_empty", "pages", "body_size",
     "blank_main", "blank_side"}` (the numbers of the render this decision was judged on, so the
-    caller needs no second render) or `{"status": "refused", "verdict", "column", "pages", "hint"}`.
+    caller needs no second render) or `{"status": "refused", "verdict", "column", "pages",
+    "refusals_left", "hint"}`; the hint ends with how many refusals are left and what happens
+    once they are used up.
     """
     report, status, column = _fit_report(args, context)
     numbers = {
@@ -239,12 +247,21 @@ def _submit_decision(args: DecisionArgs, context: ToolContext) -> dict[str, Any]
         if context.refusals >= context.max_refusals:
             return {"status": "accepted", "flag": status, **numbers}
         context.refusals += 1
+    refusals_left = context.max_refusals - context.refusals
+    if refusals_left > 0:
+        budget = (
+            f"Refusals left: {refusals_left}. Once they are used up, a one-page draft outside "
+            "the fit range is accepted and flagged."
+        )
+    else:
+        budget = "No refusal left: a one-page draft outside the fit range is accepted and flagged."
     return {
         "status": "refused",
         "verdict": status,
         "column": column,
         "pages": report.pages,
-        "hint": _hint(report.pages, status, column),
+        "refusals_left": refusals_left,
+        "hint": f"{_hint(report.pages, status, column)} {budget}",
     }
 
 

@@ -269,7 +269,7 @@ _SYSTEM_PROMPT = dedent(
     4. Call submit_decision with the decision that fits. If it is refused, follow its hint and go
         back to step 3. Refusals are limited, so only submit a decision whose last render fitted.
         If the fit cannot be reached within the bullet limits, submit your best draft (one page,
-        least blank): it is flagged, not rejected.
+        least blank): once the refusals are used up, it is accepted and flagged, not rejected.
     5. If a tool returns an error, fix the call and retry.
     The run ends when submit_decision accepts your decision; you do not need to write a final
     answer.
