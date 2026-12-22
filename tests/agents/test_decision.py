@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from autoresume.agents import loop, tailor
 from autoresume.agents.decision import MAX_BULLET_SWAPS, TailoringDecision
 from autoresume.bank import Archetype, Bank, load_bank
 
@@ -205,9 +206,20 @@ def test_valid_decision_inherits_the_base_summary() -> None:
     assert decision.resolved({"base": base}).summary == base.summary
 
 
+def _base_without_project() -> Archetype:
+    return _base().model_copy(update={"projects": []})
+
+
+def _validate_empty_project(data: dict[str, Any]) -> TailoringDecision:
+    context = {"bank": _big_bank(), "archetypes": {"base": _base_without_project()}}
+    return TailoringDecision.model_validate(
+        {"id": "job-1", "extends": "base", **data}, context=context
+    )
+
+
 def test_project_added_without_its_bullets_is_rejected() -> None:
     """Adding a project none of whose bullets are listed raises, naming it and `bullets.add`."""
-    with pytest.raises(ValidationError, match=r"project 'proj'.*bullets\.add"):
+    with pytest.raises(ValidationError, match=r"project 'proj'.*at least one.*bullets\.add.*b9"):
         _validate_empty_project({"projects": ["proj"], "bullets": {"remove": ["b6", "b7"]}})
 
 
@@ -224,21 +236,8 @@ def test_base_projects_with_bullets_stay_valid() -> None:
     assert _validate({}).resolved({"base": _base()}).projects == ["proj"]
 
 
-def _base_without_project() -> Archetype:
-    return _base().model_copy(update={"projects": []})
-
-
-def _validate_empty_project(data: dict[str, Any]) -> TailoringDecision:
-    context = {"bank": _big_bank(), "archetypes": {"base": _base_without_project()}}
-    return TailoringDecision.model_validate(
-        {"id": "job-1", "extends": "base", **data}, context=context
-    )
-
-
 def test_both_system_prompts_say_a_project_needs_bullets() -> None:
     """The loop and single-call prompts tell the model a project shows only its listed bullets."""
-    from autoresume.agents import loop, tailor
-
     for prompt in (loop._SYSTEM_PROMPT, tailor._SYSTEM_PROMPT):
         assert "A project shows only the bullets listed in" in prompt
         assert "`bullets.add`" in prompt

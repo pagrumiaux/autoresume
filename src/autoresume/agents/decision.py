@@ -103,8 +103,8 @@ class TailoringDecision(Archetype):
             if not shown & {b.id for b in project.bullets}:
                 raise ValueError(
                     f"project {project_id!r} has none of its bullets in the resolved bullet "
-                    f"list, so it would show an empty heading: add its bullet ids in "
-                    f"`bullets.add`: {[b.id for b in project.bullets]}"
+                    f"list, so it would show an empty heading: add at least one of its "
+                    f"bullet ids in `bullets.add`: {[b.id for b in project.bullets]}"
                 )
 
     @model_validator(mode="after")
