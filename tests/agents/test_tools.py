@@ -369,6 +369,45 @@ def test_submit_decision_too_empty_is_refused_with_verdict_column_and_hint():
     assert context.refusals == 1
 
 
+def test_a_refusal_says_how_many_refusals_are_left_and_what_follows_the_last_one():
+    """A refused submit names the refusals left and that an out-of-range draft is then flagged."""
+    context = _context(_CRAMPED)
+    first = _submit(context)
+    assert first["refusals_left"] == 1
+    assert "Refusals left: 1" in first["hint"]
+    assert "flagged" in first["hint"]
+    assert "\n" not in first["hint"]
+    second = _submit(context)
+    assert second["refusals_left"] == 0
+    assert "No refusal left" in second["hint"]
+
+
+def test_a_refusal_hint_still_names_the_too_empty_column_fix():
+    """The hint of a refused too-empty submit keeps the advice for the column it names."""
+    result = _submit(_context(_TOO_EMPTY))
+    assert result["refusals_left"] == 1
+    assert "add" in result["hint"].lower()
+
+
+def test_too_empty_main_hint_says_skills_do_not_fill_it_and_names_bullets_and_projects():
+    """The main-column too_empty hint warns that skills shrink the body and names what fills it."""
+    strict = FitRange(min_body_size=1.0, max_blank_main=-1.0, max_blank_side=-1.0)
+    result = _call("render_draft", {"decision": SHORT}, _context(strict))
+    assert "skills" in result["hint"].lower()
+    assert "body" in result["hint"].lower()
+    assert "bullets" in result["hint"].lower()
+    assert "projects" in result["hint"].lower()
+
+
+def test_too_empty_side_hint_is_unchanged():
+    """The side-column too_empty hint still asks to add content to the side column."""
+    from autoresume.agents.tools import _hint
+
+    assert _hint(1, "too_empty", "side") == (
+        "The side column has too much blank: add content to the side column."
+    )
+
+
 def test_max_refusals_defaults_to_two_and_refusals_to_zero():
     """A fresh context has refusals 0 and max_refusals 2."""
     context = _context()
