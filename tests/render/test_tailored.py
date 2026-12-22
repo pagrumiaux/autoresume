@@ -52,7 +52,7 @@ def test_bullets_follow_the_decision_order(loaded, tmp_path):
 
 def test_overflow_returns_two_and_still_writes_the_pdf(loaded, tmp_path):
     bank, archetypes = loaded
-    bank.experiences[0].bullets[0].text.en = " ".join(["word"] * 950)
+    bank.experiences[0].bullets[0].text.en = " ".join(["word"] * 1300)
     decision = _decision({"id": "x", "extends": "developer"}, bank, archetypes)
     out = tmp_path / "r.pdf"
     assert render_decision(bank, archetypes["developer"], decision, "en", out) == 2

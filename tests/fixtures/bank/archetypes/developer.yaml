@@ -8,7 +8,7 @@ summary:
   en: General developer, scripts and team tooling.
 skills_order: [python, teamwork]
 bullets: [acme-script, acme-team]
-projects: [toy-project]
+projects: []
 profile_links: [github, linkedin, website]
 signals:
   - python

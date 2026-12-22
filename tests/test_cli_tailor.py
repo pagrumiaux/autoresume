@@ -67,7 +67,7 @@ def _folder(data, name="acme"):
 
 def test_creates_application_folder_and_prints_usage(env):
     data, jd, calls = env
-    result = _run(jd, "--model", "some/model")
+    result = _run(jd, "--single", "--model", "some/model")
     assert result.exit_code == 0, result.output
     folder = _folder(data)
     assert (folder / "job_description.md").read_text(encoding="utf-8").startswith("We need")
@@ -82,7 +82,7 @@ def test_creates_application_folder_and_prints_usage(env):
 
 def test_default_model_is_used(env):
     _, jd, calls = env
-    assert _run(jd).exit_code == 0
+    assert _run(jd, "--single").exit_code == 0
     assert calls == [cli.DEFAULT_MODEL]
 
 
@@ -101,7 +101,7 @@ def test_existing_folder_is_not_overwritten(env):
 def test_overflowing_resume_exits_nonzero_but_keeps_folder(env, monkeypatch):
     data, jd, _ = env
     monkeypatch.setattr(cli, "render_decision", lambda *a, **k: 2)
-    result = _run(jd)
+    result = _run(jd, "--single")
     assert result.exit_code != 0
     assert "2 pages" in result.output
     assert (_folder(data) / "decision.json").is_file()
@@ -114,7 +114,7 @@ def test_tailoring_error_exits_nonzero(env, monkeypatch):
         raise TailoringError("nope")
 
     monkeypatch.setattr(cli, "tailor", boom)
-    result = _run(jd)
+    result = _run(jd, "--single")
     assert result.exit_code != 0
     assert "nope" in result.output
     assert not _folder(data).exists()
@@ -279,10 +279,51 @@ def test_loop_limit_error_exits_nonzero_and_writes_trace(loop_env, monkeypatch):
     assert not (_folder(data) / "resume.pdf").exists()
 
 
-def test_without_loop_flag_single_call_runs_and_no_trace_is_written(loop_env):
-    """Without --loop the single call runs and `tailor_loop` is never called."""
+def test_default_runs_the_loop_and_single_runs_the_single_call(loop_env):
+    """Without options the loop runs; `--single` runs the single call and no trace is written."""
     data, jd, calls, loop_calls = loop_env
     assert _run(jd).exit_code == 0
+    assert calls == []
+    assert [c["model"] for c in loop_calls] == [cli.DEFAULT_MODEL]
+    assert _trace(data)["turns"] == 3
+
+    assert _run(jd, "--single", name="single").exit_code == 0
     assert calls == [cli.DEFAULT_MODEL]
-    assert loop_calls == []
-    assert not (_folder(data) / "trace.json").exists()
+    assert len(loop_calls) == 1
+    assert not (_folder(data, "single") / "trace.json").exists()
+
+
+def test_loop_option_is_still_accepted(loop_env):
+    """`--loop` is accepted and runs the loop, as the default does."""
+    _, jd, calls, loop_calls = loop_env
+    assert _run(jd, "--loop").exit_code == 0
+    assert calls == []
+    assert len(loop_calls) == 1
+
+
+def test_loop_and_single_together_exit_nonzero(loop_env):
+    """`--loop` and `--single` are exclusive: nothing runs."""
+    _, jd, calls, loop_calls = loop_env
+    result = _run(jd, "--loop", "--single")
+    assert result.exit_code != 0
+    assert "exclusive" in result.output
+    assert calls == [] and loop_calls == []
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        ["--max-turns", "5"],
+        ["--max-cost", "0.2"],
+        ["--min-size", "9"],
+        ["--max-refusals", "1"],
+    ],
+)
+def test_loop_limit_option_with_single_exits_nonzero_before_any_call(loop_env, option):
+    """A loop limit option with `--single` exits non-zero, names the option, and makes no folder."""
+    data, jd, calls, loop_calls = loop_env
+    result = _run(jd, "--single", *option)
+    assert result.exit_code != 0
+    assert option[0] in result.output
+    assert calls == [] and loop_calls == []
+    assert not (data / "applications").exists() or not any((data / "applications").iterdir())

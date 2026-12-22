@@ -90,7 +90,7 @@ def test_transcript_flag_writes_one_line_per_single_call(env, monkeypatch):
     data, jd, fake = env
     _single_call(monkeypatch)
     fake.responses[:] = [LLMResult("REPLY", 3, 4, 0.01, 0.0)]
-    result = _run(jd, "--transcript")
+    result = _run(jd, "--single", "--transcript")
     assert result.exit_code == 0, result.output
     [entry] = _lines(_folder(data) / "transcript.jsonl")
     assert entry["step"] == "tailor"
@@ -116,14 +116,14 @@ def test_transcript_records_tool_calls_and_loop_messages(env, monkeypatch):
 def test_no_transcript_file_without_flag(env, monkeypatch):
     data, jd, _ = env
     _single_call(monkeypatch)
-    assert _run(jd).exit_code == 0
+    assert _run(jd, "--single").exit_code == 0
     assert not (_folder(data) / "transcript.jsonl").exists()
 
 
 def test_transcript_path_is_inside_data_dir(env, monkeypatch):
     data, jd, _ = env
     _single_call(monkeypatch)
-    assert _run(jd, "--transcript").exit_code == 0
+    assert _run(jd, "--single", "--transcript").exit_code == 0
     path = (_folder(data) / "transcript.jsonl").resolve()
     assert path.is_file()
     assert path.is_relative_to(data.resolve())
@@ -167,7 +167,7 @@ def test_llm_call_log_is_unchanged_by_transcript(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "_make_client", lambda: real)
     _single_call(monkeypatch)
 
-    assert _run(jd, "--transcript").exit_code == 0
+    assert _run(jd, "--single", "--transcript").exit_code == 0
     [line] = _lines(data / "logs" / "llm.jsonl")
     assert set(line) == {
         "provider",
@@ -194,7 +194,7 @@ def _failing_single_call(monkeypatch):
 def test_failed_single_call_keeps_folder_and_transcript_with_flag(env, monkeypatch):
     data, jd, _ = env
     _failing_single_call(monkeypatch)
-    result = _run(jd, "--transcript")
+    result = _run(jd, "--single", "--transcript")
     assert result.exit_code != 0
     assert "bad decision" in result.output
     folder = _folder(data)
@@ -206,7 +206,7 @@ def test_failed_single_call_keeps_folder_and_transcript_with_flag(env, monkeypat
 def test_failed_single_call_removes_folder_without_flag(env, monkeypatch):
     data, jd, _ = env
     _failing_single_call(monkeypatch)
-    result = _run(jd)
+    result = _run(jd, "--single")
     assert result.exit_code != 0
     assert not _folder(data).exists()
 

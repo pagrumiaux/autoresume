@@ -582,6 +582,87 @@ Each later phase is added here with `/jam` before it starts.
   - `gh pr diff <n> --name-only` lists no file under `src/`
 - size: S
 
+### P2.S20 — check_drift reports the bullet growth limit
+- goal: `check_drift` and the decision validator agree on the bullet limits, so the loop stops trying drafts that `render_draft` will reject.
+- depends_on: [P2.S19]
+- touches: [src/autoresume/agents/tools.py, tests/agents/test_tools.py]
+- acceptance:
+  - `check_drift` also returns the net growth (bullets added minus removed) and its limit (base + 2, the value the decision validator uses), and `over_limit` is true when either limit is exceeded; tested with a decision adding 3 bullets and removing none
+  - a test builds a decision one bullet over the growth limit and checks that both `check_drift` flags it and the decision validator rejects it, so the two limits cannot drift apart
+  - `gh pr diff <n> --name-only` lists no file under `src/autoresume/agents/` other than `tools.py`, and `TOOL_DESCRIPTIONS` is unchanged
+- size: S
+- notes: Comes from issue #100. The tool description is your text: P2.S22 updates it.
+
+### P2.S21 — Tests and brief for a loop that always ends with a decision
+- goal: Failing tests and a learning brief that guide you, in P2.S22, in making the loop end with its best draft and a stop reason instead of no decision.
+- depends_on: [P2.S20]
+- touches: [tests/agents/test_loop_stuck.py, docs/learning/P2.S22.md]
+- read_first: [src/autoresume/agents/loop.py, src/autoresume/agents/tools.py]
+- acceptance:
+  - new tests marked `xfail(strict=True)`, each with a one-line docstring, using a fake client that never calls `submit_decision`, check that: when the turn or cost limit is reached, `tailor_loop` returns the rendered one-page draft with the least blank and its fit flag instead of raising; the trace records a stop reason (submitted, turn limit or cost limit); a run where no draft rendered to one page still raises `LoopLimitError`; `uv run pytest` passes
+  - one more test in `tests/agents/test_loop_stuck.py`, also `xfail(strict=True)` with a one-line docstring, checks that the tool descriptions name both bullet limits and tell the model to submit its best draft when it cannot reach the fit range
+  - `docs/learning/P2.S22.md` explains why the model never submitted in the P2.S11 runs (issue #107), stop conditions and graceful degradation in agent loops, how to word "give up and submit" in tool descriptions, and common traps, with no solution code
+- size: M
+
+### P2.S22 — [Human] The loop ends with its best draft and says why
+- goal: You make the loop always give a usable resume and a reason when it cannot fit, so `--loop` can become the default without ever leaving you with nothing.
+- depends_on: [P2.S21]
+- acceptance:
+  - every test in `tests/agents/test_loop_stuck.py` passes with its xfail marker removed; PR titled `P2.S22: …`, reviewed by pr-reviewer, merged
+  - a rerun of `scripts/compare_tailor.py` on the three job descriptions that failed in P2.S11 gives a decision for each loop run; the issue closing this task gives, for each of the three, the loop row (pages, body size, blanks, fit flag, turns, cost) and the stop reason, and issue #101 is closed with a link to it
+- notes: Coached: read `docs/learning/P2.S22.md`.
+
+### P2.S24 — [Human] A project must show bullets
+- goal: A tailoring decision that adds a project without any of its bullets is rejected with a clear message, so a resume never shows an empty project heading, and the prompts tell the model how a project gets its bullets.
+- depends_on: [P2.S22]
+- touches: [src/autoresume/agents/decision.py, src/autoresume/agents/loop.py, src/autoresume/agents/tailor.py, tests/agents/]
+- acceptance:
+  - the decision validator rejects a decision whose resolved projects include one with none of its bullets in the resolved bullet list, and the error names the project and says to add its bullet ids in `bullets.add`; tested with a decision adding `hodegos` without its bullets, one adding it with a bullet, and an archetype's own projects (unchanged decisions still validate)
+  - the system prompts of the loop and of the single call both say that a project shows only the bullets listed in `bullets` and that adding a project means adding some of its bullet ids; the existing prompt tests pass; the single call's behaviour is otherwise unchanged
+  - `uv run pytest` and `uv run ruff check` pass; existing fixtures changed only if one used an empty project
+- size: M
+- notes: Comes from the P2.S22 rerun, where the loop added `hodegos` with no bullets in all three runs and the "least blank" rule ranked that draft best, because the empty heading fills part of the column. Core `agents/` code, so it keeps the `[Human]` tag; the user declined it in advance, so `/play` starts a task-runner on it without asking again.
+
+### P2.S25 — [Human] The loop submits its best draft and stops wasting turns
+- goal: In the loop, the model knows its refusals are limited and submits again, and is not pushed to add skills that shrink the body text.
+- depends_on: [P2.S24]
+- touches: [src/autoresume/agents/loop.py, src/autoresume/agents/tools.py, tests/agents/]
+- acceptance:
+  - a refused `submit_decision` result says how many refusals are left and that, once they are used up, an out-of-range one-page draft is accepted with its flag; the system prompt and the tool description no longer say an out-of-range draft is "flagged, not rejected" without that condition; tested with a fake client submitting three times
+  - the `too_empty` hint for the main column says that adding skills does not fill it (skills go in the side column and can shrink the body text) and names bullets and projects as the way to fill it; the hint for the side column is unchanged
+  - `uv run pytest` and `uv run ruff check` pass
+- size: S
+- notes: Comes from the P2.S22 rerun: in the Essilor run the first submission was refused and the model never submitted again, skills additions took 4 or 5 of 12 turns in each run. Core `agents/` code, so it keeps the `[Human]` tag; the user declined it in advance, so `/play` starts a task-runner on it without asking again. The default is 2 refusals (`LoopLimits.max_refusals`).
+
+### P2.S26 — [Human] The loop tells the model about a repeated render
+- goal: The loop stops spending turns on a decision it has already rendered, by telling the model the earlier result.
+- depends_on: [P2.S25]
+- touches: [src/autoresume/agents/tools.py, tests/agents/]
+- acceptance:
+  - `render_draft` called with a decision whose JSON, with keys sorted, equals one rendered earlier in the same run returns the earlier result plus a note that it was already rendered; the state lives in the tool context in `tools.py`; tested with a fake client, and the repeat still counts as a turn
+  - a decision that differs by one id is rendered normally; `uv run pytest` and `uv run ruff check` pass
+- size: S
+- notes: Comes from the P2.S22 rerun, where several renders repeated an earlier decision. Core `agents/` code, so it keeps the `[Human]` tag; the user declined it in advance, so `/play` starts a task-runner on it without asking again.
+
+### P2.S27 — [Human] Rerun the three failed job descriptions
+- goal: You check that the fixes of P2.S24 to P2.S26 make the loop fill the page, before `--loop` becomes the default.
+- depends_on: [P2.S26]
+- acceptance:
+  - a rerun of `scripts/compare_tailor.py` on the three job descriptions of P2.S22; the issue closing this task gives, for each, the loop row (pages, body size, blanks, fit flag, turns, cost), the stop reason and whether the resume shows a project without bullets, and says whether `--loop` can become the default or which limit to change
+- notes: The result decides if the bullet cap and the `on-device-audio-ml` archetype change before P2.S23.
+
+### P2.S23 — `--loop` becomes the default
+- goal: `autoresume tailor` uses the loop unless asked for the single call, as decided in P2.S11.
+- depends_on: [P2.S27]
+- touches: [src/autoresume/cli.py, tests/, docs/decisions/]
+- acceptance:
+  - `tailor` without options runs `tailor_loop`; `--single` runs the single call; `--loop` is still accepted; tests updated, with fakes, no real LLM call
+  - the loop limit options apply only to the loop; passing one with `--single` exits non-zero with a clear message
+  - `scripts/compare_tailor.py` still runs both modes; its tests pass unchanged
+  - a decision record amends `docs/decisions/2026-12-10-tailoring-fit-range.md`: the loop is the default, `--single` keeps the single call, and at its limits the loop returns its best one-page draft with a stop reason
+- size: S
+- notes: Comes from issue #102.
+
 ### P2.S17 — Remove the caching files and development notes
 - goal: The postponed prompt caching tests and brief are gone, and docstrings, comments and test data say what the code does, not how the project was built, so a reader of the public repo sees no task IDs or notes addressed to you.
 - touches: [src/, tests/, scripts/, docs/learning/P2.S10.md]
@@ -605,9 +686,9 @@ Each later phase is added here with `/jam` before it starts.
 
 ### P2.D — Docs
 - goal: README section for `tailor --loop`, its options and trace file, the fit calibration script, and the cached tokens in the call log, and a Phase 2 entry in the CHANGELOG.
-- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17, P2.S18, P2.S19]
+- depends_on: [P2.S1, P2.S2, P2.S3, P2.S4, P2.S5, P2.S7, P2.S8, P2.S9, P2.S12, P2.S13, P2.S15, P2.S16, P2.S17, P2.S18, P2.S19, P2.S20, P2.S21, P2.S22, P2.S23, P2.S24, P2.S25, P2.S26, P2.S27]
 - touches: [README.md, CHANGELOG.md]
 - acceptance:
-  - README covers `autoresume tailor --loop` and its limit options, what `trace.json` holds, how to run and label the fit calibration, and the cached-token fields of the call log
+  - README covers `autoresume tailor` with the loop as default, `--single`, the loop limit options, what `trace.json` holds, how to run and label the fit calibration, and the cached-token fields of the call log
   - CHANGELOG has a Phase 2 entry
 - agent: docs-writer

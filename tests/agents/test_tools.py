@@ -18,8 +18,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from autoresume.agents.decision import MAX_BULLET_SWAPS
-from autoresume.agents.tools import TOOL_DESCRIPTIONS, ToolContext, run_tool, tool_specs
+from autoresume.agents.decision import MAX_BULLET_SWAPS, TailoringDecision
+from autoresume.agents.tools import (
+    BULLET_GROWTH_LIMIT,
+    TOOL_DESCRIPTIONS,
+    ToolContext,
+    run_tool,
+    tool_specs,
+)
 from autoresume.bank import Bank, load_bank
 from autoresume.render.fit import FitRange
 
@@ -363,6 +369,45 @@ def test_submit_decision_too_empty_is_refused_with_verdict_column_and_hint():
     assert context.refusals == 1
 
 
+def test_a_refusal_says_how_many_refusals_are_left_and_what_follows_the_last_one():
+    """A refused submit names the refusals left and that an out-of-range draft is then flagged."""
+    context = _context(_CRAMPED)
+    first = _submit(context)
+    assert first["refusals_left"] == 1
+    assert "Refusals left: 1" in first["hint"]
+    assert "flagged" in first["hint"]
+    assert "\n" not in first["hint"]
+    second = _submit(context)
+    assert second["refusals_left"] == 0
+    assert "No refusal left" in second["hint"]
+
+
+def test_a_refusal_hint_still_names_the_too_empty_column_fix():
+    """The hint of a refused too-empty submit keeps the advice for the column it names."""
+    result = _submit(_context(_TOO_EMPTY))
+    assert result["refusals_left"] == 1
+    assert "add" in result["hint"].lower()
+
+
+def test_too_empty_main_hint_says_skills_do_not_fill_it_and_names_bullets_and_projects():
+    """The main-column too_empty hint warns that skills shrink the body and names what fills it."""
+    strict = FitRange(min_body_size=1.0, max_blank_main=-1.0, max_blank_side=-1.0)
+    result = _call("render_draft", {"decision": SHORT}, _context(strict))
+    assert "skills" in result["hint"].lower()
+    assert "body" in result["hint"].lower()
+    assert "bullets" in result["hint"].lower()
+    assert "projects" in result["hint"].lower()
+
+
+def test_too_empty_side_hint_is_unchanged():
+    """The side-column too_empty hint still asks to add content to the side column."""
+    from autoresume.agents.tools import _hint
+
+    assert _hint(1, "too_empty", "side") == (
+        "The side column has too much blank: add content to the side column."
+    )
+
+
 def test_max_refusals_defaults_to_two_and_refusals_to_zero():
     """A fresh context has refusals 0 and max_refusals 2."""
     context = _context()
@@ -419,3 +464,140 @@ def test_a_refused_two_page_decision_does_not_use_up_the_refusal_budget():
     result = _submit(context, _overflow())
     assert result["verdict"] == "overflow"
     assert context.refusals == 0
+
+
+def _context_with_new_bullets(ids: list[str]) -> ToolContext:
+    """The developer context, with one bank bullet per id so a decision can add them."""
+    context = _context()
+    data = context.bank.model_dump(mode="json")
+    data["projects"][0]["bullets"] += [
+        {"id": i, "tags": [], "text": {"fr": "x", "en": "x"}} for i in ids
+    ]
+    return ToolContext(bank=Bank.model_validate(data), base=context.base, fit_range=FitRange())
+
+
+def test_check_drift_reports_net_growth_and_its_limit_over_the_growth_limit():
+    ids = ["g1", "g2", "g3"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": []}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert "error" not in result
+    assert (result["drift"], result["growth"], result["growth_limit"]) == (
+        3,
+        3,
+        BULLET_GROWTH_LIMIT,
+    )
+    assert result["drift"] <= MAX_BULLET_SWAPS
+    assert result["over_limit"] is True
+
+
+@pytest.mark.parametrize("ids", [["g1"], ["g1", "g2"]])
+def test_check_drift_at_or_under_the_growth_limit_is_not_over_limit(ids):
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": []}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert result["growth"] == len(ids)
+    assert result["over_limit"] is False
+
+
+def test_check_drift_and_the_decision_validator_reject_the_same_growth():
+    ids = ["g1", "g2", "g3"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": []}}
+    assert _call("check_drift", {"decision": decision}, context)["over_limit"] is True
+    with pytest.raises(ValueError, match="exceeding base"):
+        TailoringDecision.model_validate(
+            decision,
+            context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
+        )
+
+
+def test_check_drift_growth_nets_removals_against_additions():
+    ids = ["g1", "g2", "g3"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": ["acme-script"]}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert (result["growth"], result["over_limit"]) == (2, False)
+
+
+def test_check_drift_growth_reaches_the_limit_through_removals_too():
+    ids = ["g1", "g2", "g3", "g4"]
+    context = _context_with_new_bullets(ids)
+    decision = {**SHORT, "bullets": {"add": ids, "remove": ["acme-script"]}}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert (result["growth"], result["over_limit"]) == (3, True)
+
+
+def test_check_drift_counts_a_repeated_id_in_a_plain_list_like_the_validator():
+    context = _context_with_new_bullets(["g1", "g2"])
+    decision = {**SHORT, "bullets": ["acme-script", "acme-team", "g1", "g1", "g2"]}
+    result = _call("check_drift", {"decision": decision}, context)
+    assert "error" not in result
+    assert (result["drift"], result["growth"], result["over_limit"]) == (2, 3, True)
+    with pytest.raises(ValueError, match="exceeding base"):
+        TailoringDecision.model_validate(
+            decision,
+            context={"bank": context.bank, "archetypes": {context.base.id: context.base}},
+        )
+
+
+def test_a_repeated_render_returns_the_earlier_result_with_a_note():
+    """Same decision, keys in another order: the earlier result comes back with a note."""
+    context = _context()
+    first = _call("render_draft", {"decision": SHORT}, context)
+    reordered = {"extends": "developer", "id": "d"}
+    second = _call("render_draft", {"decision": reordered}, context)
+    assert "note" not in first
+    assert "already rendered" in second["note"]
+    assert {k: v for k, v in second.items() if k != "note"} == first
+
+
+def test_a_decision_differing_by_one_id_is_rendered_normally():
+    context = _context()
+    _call("render_draft", {"decision": SHORT}, context)
+    result = _call("render_draft", {"decision": {"id": "e", "extends": "developer"}}, context)
+    assert "error" not in result
+    assert "note" not in result
+
+
+def _count_renders(monkeypatch) -> list[int]:
+    """Replace the Typst render with a counter; returns the list whose length is the call count."""
+    calls: list[int] = []
+
+    def fake(*args, **kwargs):
+        calls.append(1)
+        return SimpleNamespace(pages=1, body_size=10.0, blank_main=0.02, blank_side=0.03)
+
+    monkeypatch.setattr("autoresume.agents.tools.render_decision_report", fake)
+    return calls
+
+
+def test_a_repeat_does_not_render_again_and_a_one_id_difference_does(monkeypatch):
+    calls = _count_renders(monkeypatch)
+    context = _context()
+    _call("render_draft", {"decision": SHORT}, context)
+    _call("render_draft", {"decision": SHORT}, context)
+    assert len(calls) == 1
+    _call("render_draft", {"decision": {"id": "e", "extends": "developer"}}, context)
+    assert len(calls) == 2
+
+
+def test_an_invalid_decision_is_an_error_both_times_with_no_note():
+    context = _context()
+    bad = {**SHORT, "bullets": {"add": ["no-such-bullet"], "remove": []}}
+    first = _call("render_draft", {"decision": bad}, context)
+    second = _call("render_draft", {"decision": bad}, context)
+    for result in (first, second):
+        assert "error" in result
+        assert "note" not in result
+
+
+def test_a_nested_dict_in_another_key_order_is_the_same_decision(monkeypatch):
+    calls = _count_renders(monkeypatch)
+    context = _context()
+    first = {**SHORT, "bullets": {"add": [], "remove": []}}
+    reordered = {"bullets": {"remove": [], "add": []}, "id": "d", "extends": "developer"}
+    _call("render_draft", {"decision": first}, context)
+    second = _call("render_draft", {"decision": reordered}, context)
+    assert len(calls) == 1
+    assert "already rendered" in second["note"]
