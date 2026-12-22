@@ -51,7 +51,8 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
         "body_size (points), blank_main and blank_side (blank fraction of each column, 0 to 1), "
         "status ('ok', 'cramped', 'too_empty', or 'overflow' for 2+ pages), column (the column "
         "the status names, or null) and a hint on what to change. Free and unlimited: render "
-        "after each change, a few times, until the status is 'ok'."
+        "after each change, a few times, until the status is 'ok'. An identical decision gets the "
+        "earlier result plus a note, and still costs a turn."
     ),
     "check_drift": (
         "Compare a decision's bullets with the base archetype's. Returns added and removed "
