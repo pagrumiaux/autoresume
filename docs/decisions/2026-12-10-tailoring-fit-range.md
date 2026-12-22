@@ -19,3 +19,6 @@ The model reads the whole bank in its prompt, calls tools (render a draft, check
 
 ## Consequences
 Render must report body size and blanks from the compiled document. `FitRange` lives in `render/fit.py`; `LoopLimits` holds it with `max_refusals` and the turn and cost limits, to tune from P2.S11's runs.
+
+## Amendment 2026-12-22
+The loop is the default: `tailor` runs `tailor_loop` unless `--single` is given, which keeps the single call. The P2.S27 rerun on the three job descriptions of P2.S22 (#119) gave the loop a submitted, in-range page on each run, where the single call stayed too empty, so P2.S11's condition for the switch holds. `--loop` is still accepted. The loop limit options (`--max-turns`, `--max-cost`, `--min-size`, `--max-refusals`) apply only to the loop: with `--single` they exit non-zero before any folder is made. At a turn or cost limit the loop returns its best one-page draft with a stop reason in `trace.json` (`turn_limit` or `cost_limit`); it fails only when no one-page draft was rendered.

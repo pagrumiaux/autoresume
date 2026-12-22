@@ -152,7 +152,12 @@ def tailor_command(
     name: Annotated[str, typer.Option(help="Slug of the application folder.")],
     lang: Annotated[str, typer.Option(help="Language: en or fr.")] = "en",
     model: Annotated[str, typer.Option(help="Model id.")] = DEFAULT_MODEL,
-    loop: Annotated[bool, typer.Option("--loop", help="Use the tool-calling loop.")] = False,
+    loop: Annotated[
+        bool, typer.Option("--loop", help="Use the tool-calling loop (the default).")
+    ] = False,
+    single: Annotated[
+        bool, typer.Option("--single", help="Use the single call instead of the loop.")
+    ] = False,
     max_turns: Annotated[int | None, typer.Option(help="Loop: max model calls.")] = None,
     max_cost: Annotated[float | None, typer.Option(help="Loop: max cost in USD.")] = None,
     min_size: Annotated[float | None, typer.Option(help="Loop: min body size (pt).")] = None,
@@ -165,6 +170,20 @@ def tailor_command(
 ) -> None:
     """Tailor an archetype to a job description and save a new application folder."""
     _check_lang(lang)
+    if loop and single:
+        _fail("--loop and --single are exclusive: the loop is the default, --single the other mode")
+    loop_options = [
+        name
+        for name, value in (
+            ("--max-turns", max_turns),
+            ("--max-cost", max_cost),
+            ("--min-size", min_size),
+            ("--max-refusals", max_refusals),
+        )
+        if value is not None
+    ]
+    if single and loop_options:
+        _fail(f"Loop limit options ({', '.join(loop_options)}) cannot be used with --single")
     data_dir = _data_dir()
     if not jd.is_file():
         _fail(f"Job description not found: {jd}")
@@ -184,7 +203,7 @@ def tailor_command(
 
     trace: LoopTrace | None = None
     try:
-        if loop:
+        if not single:
             limits = _loop_limits(max_turns, max_cost, min_size, max_refusals)
             result = tailor_loop(jd_text, loaded, base, client, model, limits, lang)
             decision, trace = result.decision, result.trace
