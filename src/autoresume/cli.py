@@ -173,8 +173,8 @@ def tailor_command(
     if loop and single:
         _fail("--loop and --single are exclusive: the loop is the default, --single the other mode")
     loop_options = [
-        name
-        for name, value in (
+        option
+        for option, value in (
             ("--max-turns", max_turns),
             ("--max-cost", max_cost),
             ("--min-size", min_size),
